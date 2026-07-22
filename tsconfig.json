@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/domain-common" },
+    { "path": "packages/simulation-core" },
+    { "path": "apps/cli" }
+  ]
+}

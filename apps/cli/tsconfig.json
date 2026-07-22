@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "composite": true, "outDir": "dist" },
+  "references": [
+    { "path": "../../packages/domain-common" },
+    { "path": "../../packages/simulation-core" }
+  ],
+  "include": ["src/**/*.ts"]
+}

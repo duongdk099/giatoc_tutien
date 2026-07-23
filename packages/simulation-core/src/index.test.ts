@@ -81,6 +81,32 @@ describe("simulation core", () => {
     expect(Object.values(result.state.characters).some(person => person.occupationSource === "steward" && person.occupation === "trader")).toBe(true);
   });
 
+  it("has the steward enroll children with contribution points, up to five per qualified teacher", () => {
+    let state = createGame("steward-school");
+    state.characters[characterId("duc-thanh")].attributes.intelligence = 50;
+    state.characters[characterId("duc-thanh")].attributes.health = 50;
+    state.characters[characterId("thi-lan")].attributes.intelligence = 45;
+    state.characters[characterId("thi-lan")].attributes.health = 45;
+    state = execute(state, { type: "SET_STEWARD_AUTOMATION", enabled: true }).state;
+    expect(state.teachingAssignments).toHaveLength(4);
+    expect(state.characters[characterId("thi-lan")].occupation).toBe("teacher");
+  });
+
+  it("supports full autonomy: the leader chooses strategy and the steward may assign the leader too", () => {
+    const state = createGame("full-autonomy");
+    state.families[state.playerFamilyId].warehouse.fruit = 300;
+    state.families[state.playerFamilyId].warehouse.meat = 300;
+    state.families[state.playerFamilyId].warehouse.rice = 300;
+    const result = execute(state, { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" });
+    const family = result.state.families[result.state.playerFamilyId];
+    expect(family.governanceMode).toBe("full_autonomy");
+    expect(family.stewardAutomationEnabled).toBe(true);
+    expect(family.activeStrategy).toBe("prosperity");
+    expect(result.state.characters[family.leaderId].occupation).toBe("trader");
+    expect(family.decisionLog.some(item => item.action.includes("Phân công"))).toBe(true);
+    expect(execute(result.state, { type: "SET_FAMILY_STRATEGY", strategy: "martial" }).success).toBe(false);
+  });
+
   it("hires servants by price, pays wages, and has them leave after two unpaid months", () => {
     let state = createGame("servants");
     state.families[state.playerFamilyId].treasury = 10;
@@ -169,7 +195,8 @@ describe("simulation core", () => {
     const result = execute(state, { type: "PRACTICE_MARTIAL_ART", characterId: characterId("gia-bao"), martialArtId: "pham-basic-fist", days: 10 });
     expect(result.success).toBe(true);
     expect(result.state.characters[characterId("gia-bao")].martialArtProgress["pham-basic-fist"]).toMatchObject({ stage: "novice", practicePoints: 0 });
-    expect(result.state.characters[characterId("gia-bao")].contributionPoints).toBe(130);
+    expect(result.state.characters[characterId("gia-bao")].contributionPoints).toBeCloseTo(127);
+    expect(result.state.families[result.state.playerFamilyId].contributionTreasury).toBeCloseTo(3);
     expect(result.state.clock.totalDays).toBe(10);
   });
 });

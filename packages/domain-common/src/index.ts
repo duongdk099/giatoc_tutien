@@ -11,6 +11,11 @@ export type CharacterStatus = "alive" | "dead" | "departed";
 export type FoodResource = "fruit" | "meat" | "rice";
 export type Occupation = "farmer" | "teacher" | "trader";
 export type OccupationAssignmentSource = "manual" | "steward";
+/** How much authority the player delegates to the leader and steward. */
+export type GovernanceMode = "manual" | "assisted" | "full_autonomy";
+export type FamilyStrategy = "survival" | "prosperity" | "education" | "martial";
+export type FamilyProjectId = "farmland" | "caravan" | "academy" | "training_ground" | "housing" | "clinic";
+export type SupportSupplyId = "medicine" | "books" | "training_gear" | "farm_tools" | "body_tonics";
 export type MartialArtDifficulty = "easy" | "medium" | "hard" | "brutal";
 export type MartialArtStage = "untrained" | "novice" | "knowledgeable" | "proficient" | "expert";
 export type MartialRank = "ordinary" | "body_tempering" | "bone_strengthening" | "strongman" | "hero" | "national_champion" | "grandmaster" | "great_grandmaster" | "martial_saint" | "human_immortal";
@@ -91,11 +96,13 @@ export interface CharacterState {
   servantEmployment?: ServantEmployment;
   workLearning: WorkLearningState;
   contributionPoints: number;
+  educationGrantPoints: number;
   martialArtProgress: Record<string, MartialArtProgress>;
   martialRank: MartialRank;
   martialTrainingArtId?: string;
   martialRetreat?: { targetRank: MartialRank; remainingDays: number };
   martialSearch?: { remainingDays: number };
+  bodyTraining?: boolean;
   healthConditions: HealthCondition[];
   status: CharacterStatus;
   flags: Record<string, boolean>;
@@ -104,8 +111,11 @@ export interface CharacterState {
 
 export interface WorkLearningState {
   farmHealthProgress: number;
+  farmIntelligenceProgress: number;
   farmHealthBreakthroughMonths: number;
   tradeIntelligenceProgress: number;
+  tradeHealthProgress: number;
+  bodyTrainingDays: number;
   tradeIntelligenceBreakthroughMonths: number;
   martialPracticeDays: number;
   martialBreakthroughDays: number;
@@ -159,6 +169,15 @@ export interface FamilyState {
   stewardId?: CharacterId;
   coStewardId?: CharacterId;
   stewardAutomationEnabled: boolean;
+  /** Kept in sync with governanceMode for compatibility with existing saves and UI. */
+  governanceMode: GovernanceMode;
+  /** The leader's standing policy. It guides the steward when autonomy is enabled. */
+  activeStrategy: FamilyStrategy;
+  /** A bounded, player-visible record of autonomous decisions. */
+  decisionLog: FamilyDecision[];
+  contributionTreasury: number;
+  projects: Record<FamilyProjectId, number>;
+  activeSupplies: Partial<Record<SupportSupplyId, number>>;
   reputation: number;
   prestige: number;
   morality: number;
@@ -169,6 +188,15 @@ export interface FamilyState {
   influence: number;
   information: number;
   flags: Record<string, boolean>;
+}
+
+export interface FamilyDecision {
+  month: number;
+  day: number;
+  decidedBy: "leader" | "steward";
+  action: string;
+  reason: string;
+  characterIds?: CharacterId[];
 }
 
 export interface HistoryEntry {
@@ -212,6 +240,10 @@ export type GameCommand =
   | { type: "SET_OCCUPATION"; characterId: CharacterId; occupation?: Occupation }
   | { type: "SET_ALL_OCCUPATIONS"; occupation: "farmer" | "trader" }
   | { type: "SET_STEWARD_AUTOMATION"; enabled: boolean }
+  | { type: "SET_GOVERNANCE_MODE"; mode: GovernanceMode }
+  | { type: "SET_FAMILY_STRATEGY"; strategy: FamilyStrategy }
+  | { type: "BUILD_FAMILY_PROJECT"; projectId: FamilyProjectId }
+  | { type: "BUY_SUPPORT_SUPPLY"; supplyId: SupportSupplyId; characterId?: CharacterId }
   | { type: "HIRE_SERVANT"; price: number }
   | { type: "DECIDE_SERVANT_CITIZENSHIP"; characterId: CharacterId; accept: boolean }
   | { type: "PRACTICE_MARTIAL_ART"; characterId: CharacterId; martialArtId: string; days: number }

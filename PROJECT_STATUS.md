@@ -59,9 +59,17 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Clock có ngày cho hoạt động võ học. Normal bắt đầu thấp với võ học Dễ `Phạm Gia Cơ Sở Quyền`; thực hành theo ngày mở Vỡ lòng / Hiểu biết / Thành thạo / Chuyên gia ở 10 / 100 / 1.000 / 10.000 điểm cơ bản, nhân theo độ khó.
 - Mỗi nhân vật có điểm cống hiến; trẻ có 120 điểm trợ cấp học, người lớn có 20. Farm, trade, dạy học và thực hành võ học tạo/di chuyển điểm theo luật thiết kế.
 - Võ đạo đã có bế quan đột phá theo ngưỡng Luyện Thân → Võ Thánh; quản gia tự cho người thường luyện quyền gia truyền khi kho đạt 24 tháng và tự xếp đột phá khi đủ điều kiện. Có lệnh tìm võ học mới: mất 30 ngày và 10 tiền.
-- Quản gia tự động có thể bật/tắt. Khi bật, hệ thống chọn người trưởng thành thông minh nhất không phải tộc trưởng làm quản gia (đồng hạng Trí tuệ có đồng quản gia), ghi đè phân công nghề của người chơi để đưa người trưởng thành đi farm, rồi chuyển họ sang trader khi tổng kho thực phẩm đạt 24 tháng ăn.
+- Quản gia tự lo giáo dục khi kho không khẩn: chọn teacher có Trí/Sức ≥ 40, xếp trẻ dưới 16 tuổi còn điểm cống hiến vào học, tối đa 5 học trò/thầy; dưới ngưỡng lương thực 6 tháng thì tạm dừng lớp.
+- Hệ quản trị có ba mode: **Thủ công**, **Hỗ trợ** và **Toàn quyền**. Ở Hỗ trợ, người chơi đặt đường lối còn quản gia chọn người trưởng thành thông minh nhất không phải tộc trưởng làm quản gia (đồng hạng Trí tuệ có đồng quản gia), rồi lo farm/trade, giáo dục trẻ, luyện võ và đột phá. Ở Toàn quyền, tộc trưởng tự đánh giá và đổi đường lối mỗi ba tháng còn quản gia thực thi mọi quyết định hợp lệ, kể cả đổi nghề tộc trưởng, nhận người hầu, thuê người hầu khi thiếu nhân lực và cử người tìm võ học. Lệnh tay của người chơi luôn có hiệu lực tức thời.
+- Có bốn đường lối: Sinh tồn, Thương nghiệp, Giáo dục, Võ bị. Toàn quyền tự chọn theo thứ tự an toàn kho → trẻ cần học → tích tiền → võ đạo; Hỗ trợ/Thủ công nhận đường lối do người chơi đặt. Đường lối tăng 10% hiệu suất mảng tương ứng; Trí tuệ tộc trưởng tăng thêm 5% mỗi 20 điểm. `decisionLog` lưu 50 quyết sách lớn tự động gần nhất và CLI hiển thị bằng `decisions`.
+- Cống hiến đã có vòng đời: 70% công lao mới vào cá nhân, 30% vào công đức gia tộc; khi chết, cống hiến công lao được chia nửa cho người thừa kế và nửa cho quỹ chung. Trợ cấp học trẻ em không được thừa kế; quỹ chung tiếp tục trả học phí khi trẻ cạn điểm.
+- Ngân quỹ dùng để xây sáu công trình cấp 1–5: ruộng đất, thương đội, học đường, võ trường, nhà ở và dược phòng. Chúng lần lượt tăng farm, trade, sức chứa lớp, tốc độ thực hành võ, giới hạn nhân khẩu và giảm tử vong. CLI có `projects` và `build`; Toàn quyền tự đầu tư theo đường lối mỗi ba tháng khi vẫn còn quỹ dự phòng.
+- Bổ sung kinh tế vận hành: cứu trợ thực phẩm mua chợ giá 1.2/đơn vị thay cho bổ sung miễn phí; quỹ an toàn Toàn quyền phụ thuộc dân số, sáu tháng tiền ăn và lương người hầu. Có bốn vật tư tháng: dược thang, sách vở, dụng cụ luyện võ, nông cụ; CLI mua bằng `supply`, Toàn quyền tự mua theo đường lối nếu vẫn an toàn.
+- Toàn quyền có ngân sách phúc lợi năm, tiêu 10–30% tiền dư sau quỹ an toàn. Cống hiến cá nhân là điều kiện nhận bồi bổ; võ giả cảnh giới cao tiêu nhiều cống hiến nhưng nhận phần tôi thể lớn hơn, tăng Sức khỏe/Võ thuật và chuyển một phần chi tiêu thành Prestige.
 - Tuyển người hầu giá 1–10; giá quyết định dải random Trí/Sức ban đầu, lương 1 tiền/tháng, nợ hai tháng thì tự rời. Người hầu học/làm việc như người nhà và được gửi đơn nhập tộc sau 30 năm; người chơi quyết định, hoặc quản gia tự nhận nếu đơn chờ một tháng.
 - CLI đã có save/load file trong `saves/` và báo cáo chi tiết cho harvest, sale, lương/nợ lương, rời đi, xin/nhập tộc, quản gia đổi nghề và võ đạo.
+- Terminal UX phase 1 hoàn thành: dashboard có cảnh báo, `tasks`, màn `economy`/`work`/`contribution`/`martial-arts`, alias lệnh ngắn và báo cáo advance được gộp theo farm/trade thay vì spam từng nhân vật.
+- Kiểm tra integration: có 16 unit test (bao gồm test quản gia tự xếp trẻ đi học và mode Toàn quyền); batch soak 100 năm đã chạy thành công với `normal-001` (23 người sống) và `normal-002` (21 người sống), không vi phạm invariant.
 
 ### Chưa hoàn thành
 
@@ -405,6 +413,15 @@ Thứ tự này giữ sát `plan.md` nhưng điều chỉnh để nhanh chóng c
 - Dashboard, member view, activities, events, history và save/load.
 
 **Kết quả:** game chơi được không cần terminal.
+
+### Bước F — Terminal UX trước Web UI
+
+- Đã có phase 1: dashboard, task queue, các màn read-only chính, aliases và báo cáo gộp.
+- Đã có phase 2: filter thành viên, cây gia phả ASCII, danh sách save, `advance until task/event` và màu ANSI nhẹ cho task queue.
+- Võ đạo terminal UX đã rõ hơn: `members` hiện cảnh giới; `martial-arts` hiện tiến độ từng người, bí kíp, chỉ số còn thiếu để lên tầng kế tiếp và thời gian bế quan; `tasks` báo mọi cảnh giới có thể đột phá.
+- Cần tiếp: test formatter/parser, màu ANSI cho toàn dashboard và wizard/confirmation cho action phức tạp.
+
+**Kết quả:** terminal đủ mượt để balance gameplay trước khi đầu tư web UI.
 
 ---
 

@@ -705,18 +705,24 @@ Khi tộc trưởng chết:
 5. Nếu không có người trưởng thành, chọn nhiếp chính.
 6. Nếu không còn thành viên hợp lệ, gia tộc tan rã.
 
-Điểm kế vị có thể dựa trên:
+Quy tắc prototype đã chốt:
 
-```text
-tuổi
-+ thế hệ
-+ quan hệ huyết thống
-+ uy tín cá nhân
-+ võ học
-+ trí tuệ
-+ loyalty
-+ chính sách gia tộc
-```
+* tộc trưởng đầu tiên là con trai của gia chủ;
+* về sau chọn tự động trong người trưởng thành còn sống, ưu tiên tuyệt đối Trí tuệ cao nhất;
+* Võ thuật cao nhất được làm đồng tộc trưởng nếu người đó khác tộc trưởng và điểm Võ thuật đỉnh bằng điểm Trí tuệ đỉnh;
+* tộc trưởng Trí tuệ vẫn là người có quyền quyết định cuối.
+
+### Quản gia tự động
+
+Quản gia là người thực thi phân công dưới tộc trưởng. Khi người chơi bật tự động hóa, game chọn người trưởng thành thông minh nhất không giữ vai trò tộc trưởng làm quản gia; nếu hai ứng viên cùng Trí tuệ cao nhất thì có đồng quản gia. Quản gia có quyền ghi đè phân công nghề của người chơi cho mọi người trưởng thành khác; tộc trưởng, đồng tộc trưởng và quản gia không bị phân công lại.
+
+Mặc định quản gia đưa người rảnh đi farm. Khi tổng hoa quả, thịt và gạo đạt ít nhất 24 tháng tiêu thụ của toàn gia tộc, quản gia chuyển người thuộc quyền mình sang trader. Quản gia không tự bán thực phẩm; trader tự bán theo ngưỡng báo động 6 tháng.
+
+### Người hầu và chi phí nhân sự
+
+Người chơi tuyển người hầu với giá từ 1 đến 10 tiền. Giá `N` tạo Trí tuệ và Sức khỏe ngẫu nhiên trong dải `N..min(10, N + 2)`; tuổi ngẫu nhiên 16–40. Mỗi người hầu nhận lương 1 tiền/tháng và dùng khẩu phần như mọi người khác. Nếu gia tộc không trả được lương hai tháng liên tiếp, họ tự rời đi.
+
+Người hầu được học và làm việc như tộc nhân. Sau 360 tháng phục vụ, họ gửi đơn xin nhập tộc. Người chơi có thể nhận hoặc từ chối; nếu đơn chờ qua tháng tiếp theo trong khi quản gia tự động bật, quản gia sẽ chấp thuận. Người được nhận đổi họ thành Phạm và trở thành tộc nhân đầy đủ.
 
 ---
 
@@ -772,6 +778,20 @@ monthlyFoodConsumption =
 Không cần quá thực tế.
 
 Mục tiêu là tạo áp lực chiến lược.
+
+### Quy tắc lương thực đã chốt cho prototype
+
+Kho chung của gia tộc lưu riêng `fruit`, `meat`, `rice` và `fruitSeeds`. Mỗi thành viên còn sống cần mỗi tháng 1 hoa quả, 1 thịt và 1 gạo. Mức dự trữ đích của từng loại là `dân số sống × 12`; nếu giảm dưới `dân số sống × 6`, hệ thống tự bổ sung lại đến mức đích. Trade được bán đến, nhưng không thấp hơn, ngưỡng báo động 6 tháng.
+
+Mỗi nông dân tạo cả hoa quả, thịt và gạo mỗi tháng. Trồng hoa quả mất một tháng: 1 hạt tạo hoa quả đồng thời tạo lại 3 hạt giống. Thịt và gạo chưa có đầu vào riêng trong prototype; mô phỏng chăn nuôi, mùa vụ và chuỗi sản xuất sẽ được bổ sung sau.
+
+### Bonus chỉ số cho sản xuất
+
+Trade dùng giá cơ bản 1 tiền/đơn vị. Với Trí tuệ `I`, doanh thu nhân với `1 + max(0, I - 10) × 0.005`; ví dụ Trí tuệ 10 bán đúng giá, Trí tuệ 20 lãi thêm 5%. Bonus này không có trần.
+
+Trader tự bán hoa quả, thịt và gạo đến đúng ngưỡng báo động 6 tháng rồi dừng. Dự trữ đích vẫn là 12 tháng và hệ thống chỉ tự bổ sung khi kho giảm dưới 6 tháng. Vì vậy gia tộc có thể chuyển nhanh surplus thành tiền mà không bán cạn lương thực.
+
+Farm hoa quả dùng cùng công thức với Sức khỏe `H`, nhưng bonus được nhân hiệu suất: ×2 khi `H ≤ 50`, ×3 khi `50 < H ≤ 100`, và ×4 khi `H > 100`. Sản lượng một hạt được làm tròn về số quả nguyên gần nhất, tối thiểu 3 quả.
 
 ---
 
@@ -888,11 +908,17 @@ export interface ActivityResolver {
 
 ### Teaching
 
-* cần literacy;
-* cần teaching hoặc social;
-* tạo money;
-* tăng reputation;
-* có cơ hội phát hiện trẻ thông minh.
+* người dạy phải mang chức danh `teacher`;
+* điều kiện nhận chức: Trí tuệ ≥ 40 và Sức khỏe ≥ 40;
+* luôn dạy cả văn và võ, tương ứng tăng Trí tuệ và Võ thuật của học trò;
+* tốc độ gốc mỗi hướng là +1/tháng khi còn dưới trần;
+* trước khi vượt một mốc chục (9→10, 19→20, ...) phải ôn thi 3 tháng; ôn đủ thì đậu;
+* trần Trí tuệ/Võ thuật của học trò bằng chỉ số tương ứng của thầy +10;
+* Trí tuệ tăng tốc độ học văn và võ: mỗi điểm trên 10 thêm 0,5%; Sức khỏe chỉ hỗ trợ học võ, mỗi điểm trên 10 thêm 0,25%.
+
+### Tiến bộ qua công việc
+
+Farm tăng Sức khỏe, trade tăng Trí tuệ, với tốc độ gốc +1 mỗi 4 tháng làm việc liên tục. Khi chuẩn bị qua một mốc chục bằng lao động, nhân vật làm thêm 2 tháng thực tế rồi tăng, không cần ôn hay thi. Tiến bộ qua công việc không bị trần của thầy nhưng chậm hơn dạy học.
 
 ### Escort
 
@@ -904,10 +930,10 @@ export interface ActivityResolver {
 
 ### Trading
 
-* cần commerce;
-* cần vốn;
-* kết quả phụ thuộc thị trường;
-* có thể mở faction relation.
+* người bán cần chức danh `trader`;
+* chỉ được bán thực phẩm trên ngưỡng báo động 6 tháng;
+* không được bán lượng tối thiểu của gia tộc;
+* giá thị trường và faction relation là phần mở rộng sau prototype.
 
 ### Investigate Rumor
 
@@ -2622,12 +2648,3 @@ Phạm gia bước sang thế hệ thứ tư.
 Khi đoạn simulation này chạy ổn, mày đã có phần lõi quan trọng nhất của game.
 
 Mọi thứ còn lại chỉ là các module cắm thêm vào dòng thời gian của gia tộc.
-
-
-echo "# giatoc_tutien" >> README.md
-git init
-git add .
-git commit -m "Foundation / First simulation milestone complete"
-git branch -M main
-git remote add origin https://github.com/duongdk099/giatoc_tutien.git
-git push -u origin main

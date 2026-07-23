@@ -1,7 +1,7 @@
 # Phạm Gia Ký — Project Status & Technical Reference
 
-> Cập nhật: 22/07/2026  
-> Trạng thái: **Foundation / First simulation milestone complete**  
+> Cập nhật: 23/07/2026
+> Trạng thái: **MVP simulation core / Ready for immortal-path vertical slice**
 > Mục đích tài liệu: nguồn tham chiếu chung cho người làm game và Codex. Tài liệu này phân biệt rõ giữa **đã code**, **được thiết kế trong `plan.md`**, và **chưa làm**.
 
 ---
@@ -29,11 +29,11 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 
 ### Đã hoàn thành
 
-Đây là một **TypeScript simulation core chạy bằng Node.js**, có một CLI batch để chạy mô phỏng tự động.
+Đây là một **TypeScript simulation core chạy bằng Node.js**, có CLI batch và CLI interactive để chơi một run quản lý gia tộc/võ đạo.
 
 - Tạo một game mới với 12 thành viên Phạm gia.
 - Seeded random number generator: cùng seed và cùng command sẽ cho cùng kết quả.
-- Thời gian chạy theo tháng.
+- Thời gian chạy theo tháng và ngày; kinh tế xử lý theo chu kỳ tháng, võ học theo ngày.
 - Tính tuổi theo tháng.
 - Hôn nhân ngẫu nhiên cho người trưởng thành chưa có phối ngẫu.
 - Sinh con ngẫu nhiên cho cặp vợ chồng.
@@ -45,22 +45,35 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Save/load JSON ở cấp simulation core.
 - Invariant validation cho quan hệ gia tộc.
 - CLI batch nhận `--seed` và `--years`.
+- CLI interactive qua `--interactive`, gồm quản lý nghề, quản gia, người hầu, cống hiến, dạy học, trade, save/load, võ học, thực hành, bế quan, tìm bí kíp và advance theo ngày/tháng.
 - Unit test: determinism, save/load round-trip, command invalid.
 - Typecheck TypeScript.
+- Kho chung gồm hoa quả, thịt, gạo và hạt giống; mỗi người sống dùng 1 đơn vị mỗi loại mỗi tháng.
+- Kho nhắm tới mức dự trữ 12 tháng; nếu một loại xuống dưới 6 tháng thì tự bổ sung về mức 12 tháng.
+- Làm ruộng: mỗi nông dân tạo hoa quả, thịt và gạo. Một hạt hoa quả sau một tháng cho hoa quả và 3 hạt giống mới; thịt/gạo chưa cần đầu vào trong prototype.
+- Trade thực phẩm chỉ bán được lượng trên ngưỡng báo động sáu tháng và cần người mang chức danh `trader`.
+- Chức danh `teacher` cần Trí tuệ và Sức khỏe từ 40 trở lên. Dạy văn tăng Trí tuệ, dạy võ tăng Võ thuật; cả hai có tốc độ gốc +1/tháng, ôn/thi ba tháng ở mỗi mốc chục và trần theo chỉ số tương ứng của thầy +10. Farm tăng Sức khỏe, trade tăng Trí tuệ với tốc độ gốc +1 mỗi 4 tháng; mốc chục qua lao động chờ thêm 2 tháng thực tế, không cần ôn thi.
+- Tộc trưởng đầu tiên là con gia chủ Phạm Văn Hưng. Khi kế vị, người trưởng thành còn sống có Trí tuệ cao nhất là tộc trưởng; võ giả có Võ thuật cao nhất là đồng tộc trưởng khi điểm Võ thuật này bằng điểm Trí tuệ đỉnh.
+- Trade nhận bonus vô hạn theo Trí tuệ: từ 10 trở lên, mỗi điểm thêm 0,5% doanh thu. Farm hoa quả nhận bonus theo Sức khỏe với hệ số ×2, ×3 khi trên 50, ×4 khi trên 100.
+- Trader tự bán hoa quả, thịt và gạo đến ngưỡng báo động 6 tháng rồi dừng; giá cơ bản là 1 tiền/đơn vị trước bonus Trí tuệ.
+- Clock có ngày cho hoạt động võ học. Normal bắt đầu thấp với võ học Dễ `Phạm Gia Cơ Sở Quyền`; thực hành theo ngày mở Vỡ lòng / Hiểu biết / Thành thạo / Chuyên gia ở 10 / 100 / 1.000 / 10.000 điểm cơ bản, nhân theo độ khó.
+- Mỗi nhân vật có điểm cống hiến; trẻ có 120 điểm trợ cấp học, người lớn có 20. Farm, trade, dạy học và thực hành võ học tạo/di chuyển điểm theo luật thiết kế.
+- Võ đạo đã có bế quan đột phá theo ngưỡng Luyện Thân → Võ Thánh; quản gia tự cho người thường luyện quyền gia truyền khi kho đạt 24 tháng và tự xếp đột phá khi đủ điều kiện. Có lệnh tìm võ học mới: mất 30 ngày và 10 tiền.
+- Quản gia tự động có thể bật/tắt. Khi bật, hệ thống chọn người trưởng thành thông minh nhất không phải tộc trưởng làm quản gia (đồng hạng Trí tuệ có đồng quản gia), ghi đè phân công nghề của người chơi để đưa người trưởng thành đi farm, rồi chuyển họ sang trader khi tổng kho thực phẩm đạt 24 tháng ăn.
+- Tuyển người hầu giá 1–10; giá quyết định dải random Trí/Sức ban đầu, lương 1 tiền/tháng, nợ hai tháng thì tự rời. Người hầu học/làm việc như người nhà và được gửi đơn nhập tộc sau 30 năm; người chơi quyết định, hoặc quản gia tự nhận nếu đơn chờ một tháng.
+- CLI đã có save/load file trong `saves/` và báo cáo chi tiết cho harvest, sale, lương/nợ lương, rời đi, xin/nhập tộc, quản gia đổi nghề và võ đạo.
 
 ### Chưa hoàn thành
 
 Các nội dung sau **có trong plan nhưng chưa được code**:
 
-- CLI tương tác/repl.
 - Thai kỳ theo nhiều tháng; hiện sinh con là một roll trực tiếp hàng tháng.
 - Bệnh tật, thương tích, hồi phục, thuốc men.
-- Kinh tế: tiền, thức ăn, chi phí, thu nhập, phá sản, thị trường.
-- Nghề nghiệp và activities: farming, teaching, escort, trading, investigation, hire outsider.
+- Kinh tế mở rộng: giá thị trường, chi phí, thu nhập ngoài trade, phá sản.
+- Activities mở rộng: escort, investigation, hire outsider, hủy/phân công UI và rủi ro.
 - Event system, lựa chọn sự kiện, effect system, pending event queue.
 - Intel/rumor, độ tin cậy tin tức, chuỗi gặp tiên nhân.
 - Traits/modifier/requirement engine có nội dung gameplay thực.
-- Martial system.
 - Factions, locations, properties.
 - Web UI React/Vite/Zustand.
 - Desktop app Tauri.
@@ -69,7 +82,7 @@ Các nội dung sau **có trong plan nhưng chưa được code**:
 
 ### Kết luận chính xác
 
-Project hiện là **máy mô phỏng gia tộc ở milestone đầu tiên**, không phải game hoàn chỉnh và cũng chưa phải terminal game tương tác. Nó có thể chạy một seed trong nhiều năm để kiểm tra các nền tảng quan hệ, thế hệ, cái chết và kế vị.
+Project hiện là **MVP simulation core chơi được qua terminal**: gia tộc, kinh tế cơ bản, người hầu, quản gia, giáo dục và võ đạo đã tạo thành một loop hoàn chỉnh. Nó chưa là game hoàn chỉnh; tuyến tin đồn/tìm tiên là vertical slice tiếp theo.
 
 ---
 
@@ -192,10 +205,14 @@ loadSave(json: string): GameState
 assertInvariants(state: GameState): void
 ```
 
-Command hiện có duy nhất:
+Commands hiện có:
 
 ```ts
 { type: "ADVANCE_TIME", months: number }
+{ type: "SET_OCCUPATION", characterId, occupation: "farmer" | "teacher" | "trader" }
+{ type: "START_TEACHING", teacherId, studentId }
+{ type: "STOP_TEACHING", studentId }
+{ type: "SELL_FOOD", characterId, resource: "fruit" | "meat" | "rice", amount }
 ```
 
 Giới hạn mỗi command là 1–1200 tháng. CLI tự chia một run dài hơn thành các block 1200 tháng.
@@ -206,6 +223,7 @@ CLI parse:
 
 - `--seed`, mặc định `normal-001`.
 - `--years`, mặc định `100`, chấp nhận 1–1000.
+- `--interactive` để chạy REPL trong bộ nhớ, mặc định seed `normal-001` nếu không truyền `--seed`.
 
 Sau đó CLI tạo game, advance thời gian, và in:
 
@@ -215,7 +233,7 @@ Sau đó CLI tạo game, advance thời gian, và in:
 - số người sống hoặc năm tuyệt tự;
 - các history entry quan trọng cuối run.
 
-CLI **không giữ prompt**, không đọc lệnh từ stdin và không save file vào disk. Save/load mới chỉ là hàm core để UI/CLI tương lai gọi.
+CLI interactive giữ prompt, đọc lệnh từ stdin và save/load file vào thư mục `saves/`.
 
 ---
 
@@ -320,22 +338,22 @@ Run `normal-001` gần nhất tuyệt tự sau 157 năm simulation (năm 158), v
 | RNG | Seeded stateful RNG | Determinism và save/load đáng tin. |
 | Core | Thuần TypeScript | Không phụ thuộc UI/runtime bên ngoài. |
 | UI | Chưa làm | Ưu tiên kiểm chứng simulation trước. |
-| Persistence | JSON string trong core | Đủ cho prototype; chưa có file adapter. |
+| Persistence | JSON core + CLI file save/load | Lưu run trong `saves/`. |
 | Package manager | npm tạm thời | Môi trường chưa có pnpm lúc setup. |
-| CLI | Batch | Chỉ để smoke test simulation, chưa là UX game. |
+| CLI | Batch + interactive | Có thể chơi và quản lý một run qua terminal. |
 
 ---
 
 ## 9. Các vấn đề / giới hạn cần nhớ
 
-1. **Không nên gọi đây là MVP hoàn chỉnh.** Hiện chỉ hoàn thành foundation + family simulation thô.
-2. **Không có quyết định có ý nghĩa cho người chơi.** Ngoài advance time, chưa có command gameplay khác.
+1. **Đây là MVP simulation core, không phải game hoàn chỉnh.** Nó chưa có tuyến tin đồn/tìm tiên, combat hay UI đồ họa.
+2. **Các quyết định hiện có tập trung vào gia tộc/võ đạo.** Chưa có event choice, faction, location hoặc thị trường động.
 3. **Hôn nhân/sinh con là prototype logic.** Chưa có pregnancy, chưa chống mọi trường hợp quan hệ phức tạp, và phối ngẫu được đưa ngay vào player family.
 4. **Tên có thể trùng.** Name pool ngắn, nên chronicle có thể có nhiều nhân vật cùng tên.
 5. **`dist/` chỉ là build artifact.** Không chỉnh trực tiếp và không commit.
 6. **`package-lock.json` và `pnpm-workspace.yaml` cùng tồn tại.** Chọn npm hoặc chuyển hẳn pnpm trước khi mở rộng project.
 7. **Save validation chưa dùng Zod.** Hiện validate cấu trúc tối thiểu và invariant; validation schema/migration đầy đủ là Phase 0/1 tiếp theo.
-8. **Không có autosave thực tế.** `serializeSave` không tự ghi file.
+8. **Không có autosave thực tế.** CLI có save/load thủ công nhưng chưa tự lưu định kỳ.
 9. **Không có health system.** Type `HealthCondition` tồn tại nhưng resolver chưa làm.
 
 ---
@@ -366,10 +384,8 @@ Thứ tự này giữ sát `plan.md` nhưng điều chỉnh để nhanh chóng c
 
 ### Bước C — Economy + activities
 
-- Monthly food consumption/income/cost.
-- Farming, teaching, escort, trading trước.
-- Command bắt đầu/hủy activity và assignment.
-- Activity progress, completion, report, injury risk.
+- Đã có: kho chung, tiêu thụ thực phẩm, bổ sung tự động, farming hoa quả, teaching và trade phần dư.
+- Cần thêm: escort, điều tra, thuê người ngoài, chi phí/giá thị trường, hủy/phân công activity tổng quát, report và injury risk.
 
 **Kết quả:** game bắt đầu có lựa chọn tài nguyên và nhân sự.
 

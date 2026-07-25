@@ -13,13 +13,13 @@ import { GameClient } from "./gameClient.js";
 type TabId = "overview" | "members" | "economy" | "martial" | "immortal" | "projects" | "chronicle";
 const SAVE_KEY = "pham-gia-ky-autosave-v12";
 const tabs: Array<{ id: TabId; label: string; icon: string }> = [
-  { id: "overview", label: "Tổng quan", icon: "⌂" },
-  { id: "members", label: "Nhân khẩu", icon: "族" },
-  { id: "economy", label: "Kinh tế", icon: "◈" },
-  { id: "martial", label: "Võ đạo", icon: "武" },
-  { id: "immortal", label: "Tiên đạo", icon: "仙" },
-  { id: "projects", label: "Công trình", icon: "院" },
-  { id: "chronicle", label: "Quyết sách", icon: "史" },
+  { id: "overview", label: "Tổng quan", icon: "TQ" },
+  { id: "members", label: "Nhân khẩu", icon: "NK" },
+  { id: "economy", label: "Kinh tế", icon: "KT" },
+  { id: "martial", label: "Võ đạo", icon: "VĐ" },
+  { id: "immortal", label: "Tiên đạo", icon: "TĐ" },
+  { id: "projects", label: "Công trình", icon: "CT" },
+  { id: "chronicle", label: "Quyết sách", icon: "QS" },
 ];
 
 function format(value: number, digits = 1): string {
@@ -106,12 +106,12 @@ function Overview({ state, run, selectPerson, reports }: ScreenProps) {
     <div className="three-col">
       <Card title="Trụ cột" eyebrow="VÕ ĐẠO">
         {summary.pillar ? <button className="person-feature" onClick={() => selectPerson(summary.pillar!.id)}>
-          <span className="avatar">武</span><span><b>{nameOf(summary.pillar)}</b><small>{MARTIAL_RANK_NAMES[summary.pillar.martialRank]} · Võ {format(summary.pillar.skills.martialArts)}</small></span>
+          <span className="avatar">Võ</span><span><b>{nameOf(summary.pillar)}</b><small>{MARTIAL_RANK_NAMES[summary.pillar.martialRank]} · Võ {format(summary.pillar.skills.martialArts)}</small></span>
         </button> : <Empty>Chưa có võ giả.</Empty>}
       </Card>
       <Card title="Tiên lộ" eyebrow="TU HÀNH">
         {summary.strongestCultivator ? <button className="person-feature spirit" onClick={() => selectPerson(summary.strongestCultivator!.id)}>
-          <span className="avatar">仙</span><span><b>{nameOf(summary.strongestCultivator)}</b><small>{cultivationName(summary.strongestCultivator)} · {DUTY_NAMES[summary.strongestCultivator.cultivation!.duty]}</small></span>
+          <span className="avatar">Tiên</span><span><b>{nameOf(summary.strongestCultivator)}</b><small>{cultivationName(summary.strongestCultivator)} · {DUTY_NAMES[summary.strongestCultivator.cultivation!.duty]}</small></span>
         </button> : <Empty>Chưa có người nhập đạo.</Empty>}
       </Card>
       <Card title="Quản trị" eyebrow="ỦY QUYỀN">
@@ -163,7 +163,7 @@ function Members({ state, run, selectPerson }: ScreenProps) {
       <div style={{ height: members.length * rowHeight, position: "relative" }}>
         <div style={{ transform: `translateY(${start * rowHeight}px)` }}>
           {visible.map(person => <div className="person-row" key={person.id} style={{ height: rowHeight }}>
-            <button className="person-name" onClick={() => selectPerson(person.id)}><span className={`mini-avatar ${person.cultivation ? "spirit" : ""}`}>{person.cultivation ? "仙" : person.identity.gender === "male" ? "男" : "女"}</span><span><b>{nameOf(person)}</b><small>{person.householdRole === "servant" ? person.servantEmployment?.contractKind === "martial_retainer" ? "Võ khách" : "Người hầu" : String(person.id).slice(0, 18)}</small></span></button>
+            <button className="person-name" onClick={() => selectPerson(person.id)}><span className={`mini-avatar ${person.cultivation ? "spirit" : ""}`}>{person.cultivation ? "T" : person.identity.gender === "male" ? "♂" : "♀"}</span><span><b>{nameOf(person)}</b><small>{person.householdRole === "servant" ? person.servantEmployment?.contractKind === "martial_retainer" ? "Võ khách" : "Người hầu" : String(person.id).slice(0, 18)}</small></span></button>
             <span>{ageOf(person, state.clock.totalMonths)}</span>
             <span><b>{person.cultivation ? cultivationName(person) : MARTIAL_RANK_NAMES[person.martialRank]}</b>{person.cultivation && <small>{person.cultivation.affiliation === "clan" ? "Tại gia" : "Tông môn"}</small>}</span>
             <span>{format(person.attributes.intelligence, 0)} / {format(person.attributes.health, 0)} / {format(person.skills.martialArts, 0)}</span>
@@ -230,7 +230,7 @@ function Martial({ state, run, selectPerson }: ScreenProps) {
         <div className="rank-list">{fighters.slice(0, 12).map((person, index) => <button key={person.id} onClick={() => selectPerson(person.id)}><i>{index + 1}</i><span><b>{nameOf(person)}</b><small>Võ {format(person.skills.martialArts, 0)} · Sức {format(person.attributes.health, 0)}</small></span><strong>{MARTIAL_RANK_NAMES[person.martialRank]}</strong></button>)}</div>
       </Card>
       <Card title="Tàng thư võ học" eyebrow="BÍ KÍP">
-        <div className="art-list">{Object.values(state.martialArts).map(art => <div key={art.id}><span className="art-seal">武</span><span><b>{art.name}</b><small>{art.difficulty} · {art.heritage ?? "cơ sở"}</small><p>{art.description}</p></span></div>)}</div>
+        <div className="art-list">{Object.values(state.martialArts).map(art => <div key={art.id}><span className="art-seal">Võ</span><span><b>{art.name}</b><small>{art.difficulty} · {art.heritage ?? "cơ sở"}</small><p>{art.description}</p></span></div>)}</div>
       </Card>
     </div>
     <Card title="Đang hành động" eyebrow="BẾ QUAN & LỊCH LUYỆN">
@@ -248,7 +248,7 @@ function Immortal({ state, run, selectPerson }: ScreenProps) {
   const adults = summary.living.filter(person => ageOf(person, state.clock.totalMonths) >= 12);
   return <div className="screen">
     <header className="screen-title"><div><span className="kicker">TIÊN DUYÊN & TRUYỀN THỪA</span><h2>Tiên đạo</h2></div>{family.immortalPath.unlocked && <button onClick={() => void run({ type: "BUILD_SPIRIT_FIELD" })}>Nâng linh điền</button>}</header>
-    {!family.immortalPath.unlocked && !Object.keys(state.immortalIntels).length && <div className="locked-hero"><span>仙</span><h3>Tiên môn chưa mở</h3><p>Thương nghiệp, học thuật, giang hồ hoặc đức vận sẽ dần hé lộ tiên tung sau năm thứ mười.</p></div>}
+    {!family.immortalPath.unlocked && !Object.keys(state.immortalIntels).length && <div className="locked-hero"><span>Tiên</span><h3>Tiên môn chưa mở</h3><p>Thương nghiệp, học thuật, giang hồ hoặc đức vận sẽ dần hé lộ tiên tung sau năm thứ mười.</p></div>}
     <div className="metrics-grid compact">
       <Metric label="Favor" value={format(family.immortalPath.favor)} tone="spirit" />
       <Metric label="Visibility" value={`${format(family.immortalPath.visibility)}/100`} tone={guardian.deficit ? "danger" : "spirit"} />
@@ -266,7 +266,7 @@ function Immortal({ state, run, selectPerson }: ScreenProps) {
         {!summary.cultivators.length ? <Empty>Chưa có người nhập đạo.</Empty> : <div className="cultivator-list">{summary.cultivators.map(person => {
           const benefit = selectCharacterBenefits(state, person.id)!;
           return <div key={person.id} className="cultivator">
-            <button className="cultivator-name" onClick={() => selectPerson(person.id)}><span className="avatar">仙</span><span><b>{nameOf(person)}</b><small>{cultivationName(person)} · {person.cultivation!.affiliation === "clan" ? "Tại gia" : "Tông môn"}</small></span></button>
+            <button className="cultivator-name" onClick={() => selectPerson(person.id)}><span className="avatar">Tiên</span><span><b>{nameOf(person)}</b><small>{cultivationName(person)} · {person.cultivation!.affiliation === "clan" ? "Tại gia" : "Tông môn"}</small></span></button>
             <div className="cultivation-stats"><span>Sức mạnh <b>{format(benefit.power)}</b></span><span>Linh thực <b>{benefit.spiritDemand}/tháng</b></span><span>Ổn định <b>{format(person.cultivation!.stability)}%</b></span></div>
             <Progress value={person.cultivation!.progress} max={person.cultivation!.realm === "qi_refining" ? 30 + person.cultivation!.layer * 10 : 30} tone="spirit" />
             <div className="inline-form">
@@ -343,7 +343,7 @@ function CharacterDrawer({ state, id, close, run }: { state: GameState; id: Char
   return <div className="drawer-backdrop" onMouseDown={event => event.target === event.currentTarget && close()}>
     <aside className="drawer">
       <button className="drawer-close" onClick={close}>×</button>
-      <div className={`profile-head ${person.cultivation ? "spirit" : ""}`}><span className="avatar large">{person.cultivation ? "仙" : "武"}</span><div><small>{person.householdRole === "servant" ? "NHÂN SỰ THUÊ" : `ĐỜI THỨ ${person.identity.generation}`}</small><h2>{nameOf(person)}</h2><p>{ageOf(person, state.clock.totalMonths)} tuổi · {person.identity.gender === "male" ? "Nam" : "Nữ"}</p></div></div>
+      <div className={`profile-head ${person.cultivation ? "spirit" : ""}`}><span className="avatar large">{person.cultivation ? "Tiên" : "Võ"}</span><div><small>{person.householdRole === "servant" ? "NHÂN SỰ THUÊ" : `ĐỜI THỨ ${person.identity.generation}`}</small><h2>{nameOf(person)}</h2><p>{ageOf(person, state.clock.totalMonths)} tuổi · {person.identity.gender === "male" ? "Nam" : "Nữ"}</p></div></div>
       <div className="drawer-metrics"><Metric label="Trí" value={format(person.attributes.intelligence, 0)} /><Metric label="Sức" value={format(person.attributes.health, 0)} /><Metric label="Võ" value={format(person.skills.martialArts, 0)} /></div>
       <Card title="Cảnh giới" eyebrow="NĂNG LỰC">
         <div className="detail-pair"><span>Võ đạo</span><b>{MARTIAL_RANK_NAMES[person.martialRank]}</b></div>
@@ -423,7 +423,7 @@ export function App() {
   const screenProps: ScreenProps = { state, run, selectPerson: setSelected, reports };
   return <div className="app">
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">範</span><div><b>PHẠM GIA KÝ</b><small>Gia tộc tu tiên ký</small></div></div>
+      <div className="brand"><span className="brand-mark">P</span><div><b>PHẠM GIA KÝ</b><small>Gia tộc tu tiên ký</small></div></div>
       <nav>{tabs.map(item => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)}><i>{item.icon}</i><span>{item.label}</span>{item.id === "immortal" && family.immortalPath.visibility >= 65 && <em />}</button>)}</nav>
       <div className="sidebar-bottom">
         <div className="mode-chip"><small>QUẢN TRỊ</small><b>{family.governanceMode === "full_autonomy" ? "Toàn quyền" : family.governanceMode === "assisted" ? "Hỗ trợ" : "Thủ công"}</b><span>{family.activeStrategy === "survival" ? "Sinh tồn" : family.activeStrategy === "prosperity" ? "Thương nghiệp" : family.activeStrategy === "education" ? "Giáo dục" : "Võ bị"}</span></div>
@@ -439,7 +439,7 @@ export function App() {
     <main>
       <header className="topbar">
         <div className="date-block"><small>THIÊN LỊCH</small><b>Năm {state.clock.year}</b><span>Tháng {state.clock.month} · Ngày {state.clock.day}</span></div>
-        <div className="top-resources"><span><i>族</i><b>{summary.population}</b><small>/{summary.capacity}</small></span><span><i>穀</i><b>{format(summary.foodMonths)}</b><small>tháng</small></span><span><i>財</i><b>{format(family.treasury, 0)}</b><small>tiền</small></span><span className="spirit"><i>靈</i><b>{format(family.spiritFood)}</b><small>linh thực</small></span></div>
+        <div className="top-resources"><span><i>Dân</i><b>{summary.population}</b><small>/{summary.capacity}</small></span><span><i>Lương</i><b>{format(summary.foodMonths)}</b><small>tháng</small></span><span><i>Quỹ</i><b>{format(family.treasury, 0)}</b><small>tiền</small></span><span className="spirit"><i>Linh</i><b>{format(family.spiritFood)}</b><small>linh thực</small></span></div>
         <div className="advance">
           <button disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 1 })}>+1 tháng</button>
           <button disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 12 })}>+1 năm</button>

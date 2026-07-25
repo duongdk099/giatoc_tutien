@@ -114,7 +114,7 @@ describe("simulation core", () => {
       const id = characterId(`project-resident-${index}`);
       state.characters[id] = { ...structuredClone(template), id, identity: { ...structuredClone(template.identity), firstName: `Dân ${index}` }, parents: [], children: [], spouseIds: [], spouseId: undefined };
     }
-    const result = execute(state, { type: "ADVANCE_TIME", months: 3 });
+    const result = execute(state, { type: "ADVANCE_TIME", months: 6 });
     const projects = result.state.families[result.state.playerFamilyId].projects;
     expect(projects.housing).toBe(10);
     expect(projects.academy + projects.clinic).toBeGreaterThan(0);
@@ -173,7 +173,7 @@ describe("simulation core", () => {
     family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "martial"; family.treasury = 10_000; family.food = 10_000;
     state.characters[characterId("van-hung")].martialRank = "body_tempering";
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
-    expect(result.emittedEvents.find(item => item.type === "MARTIAL_TREASURY_INVESTED")?.payload).toMatchObject({ level: 3, rate: .06, spend: 576.48, practiceMultiplier: 1.5, bodyTrainingMultiplier: 1.6, searchDays: 19 });
+    expect(result.emittedEvents.find(item => item.type === "MARTIAL_TREASURY_INVESTED")?.payload).toMatchObject({ level: 3, rate: .06, spend: 595.92, practiceMultiplier: 1.5, bodyTrainingMultiplier: 1.6, searchDays: 19 });
     expect(result.state.families[result.state.playerFamilyId].food).toBeGreaterThan(0);
   });
 
@@ -527,10 +527,10 @@ describe("simulation core", () => {
     state = execute(state, { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     const hired = result.emittedEvents.find(event => event.type === "SERVANT_HIRED" && event.payload.autonomous === true);
-    expect(hired?.payload.focus).toBe("martial");
+    expect(hired?.payload.focus).toBe("trade");
     const servant = Object.values(result.state.characters).find(person => person.id === hired?.payload.characterId);
     expect(servant?.householdRole).toBe("servant");
-    expect(servant?.servantEmployment?.hiringPrice).toBe(6);
+    expect(servant?.servantEmployment?.hiringPrice).toBe(5);
     expect(result.state.families[result.state.playerFamilyId].decisionLog.some(item => item.action === "Tuyển người hầu")).toBe(true);
   });
 
@@ -792,7 +792,7 @@ describe("simulation core", () => {
     state.immortalIntels[intelId] = { id: intelId, title: "Cổ bia Thanh Vân", description: "Một văn tự không phai.", source: "scholar", reliability: .5, detailLevel: 1, freshness: 1, status: "lead", truth: "ancient_trace", difficulty: 1, discoveredAtMonth: 0, expiresAtMonth: 60, investigationCount: 0 };
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     expect(result.state.immortalInvestigations).toHaveLength(1);
-    expect(result.state.immortalInvestigations[0]).toMatchObject({ intelId, approach: "decode", investment: 30 });
+    expect(result.state.immortalInvestigations[0]).toMatchObject({ intelId, approach: "decode", investment: 40 });
     expect(result.state.families[result.state.playerFamilyId].decisionLog.some(item => item.action === "Điều tra tiên tung")).toBe(true);
     expect(result.emittedEvents.find(item => item.type === "IMMORTAL_INVESTIGATION_STARTED")?.payload.autonomous).toBe(true);
   });
@@ -875,6 +875,24 @@ describe("simulation core", () => {
     expect(result.state.characters[id].cultivation!.progress).toBeLessThan(1.35);
   });
 
+  it("scales sect spirit support with a high realm disciple's upkeep", () => {
+    const state = createGame("sect-spirit-support"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.immortalPath.unlocked = true; family.spiritFood = 100; state.characters[id].spiritualAptitude = "medium";
+    state.characters[id].cultivation = { realm: "qi_refining", layer: 7, progress: 0, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.emittedEvents.find(item => item.type === "CULTIVATION_SERVICE_REVENUE" && item.payload.characterId === id)?.payload.spiritFood).toBe(5);
+  });
+
+  it("applies sect rations before upkeep so a funded Foundation cultivator is not falsely starved", () => {
+    const state = createGame("sect-ration-order"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 5; family.spiritFood = 0;
+    state.characters[id].spiritualAptitude = "high";
+    state.characters[id].cultivation = { realm: "foundation_establishment", layer: 0, progress: 0, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.characters[id].cultivation).toMatchObject({ shortageMonths: 0, stability: 100 });
+    expect(result.emittedEvents.some(item => item.type === "CULTIVATOR_SPIRIT_FOOD_SHORTAGE" && item.payload.characterId === id)).toBe(false);
+  });
+
   it("has Full Autonomy hire an affordable retainer one realm below the clan pillar", () => {
     const state = createGame("autonomous-retainer"); const family = state.families[state.playerFamilyId]; const pillar = state.characters[characterId("duc-binh")];
     family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "martial";
@@ -901,6 +919,99 @@ describe("simulation core", () => {
     state.characters[id].cultivation = { realm: "qi_refining", layer: 4, progress: 0, duty: "cultivate", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
     const loaded = loadSave(JSON.stringify({ schemaVersion: 12, gameVersion: "0.12.0", state }));
     expect(loaded.characters[id].occupation).toBeUndefined();
+  });
+
+  it("keeps a strategy for its commitment window instead of thrashing every quarter", () => {
+    const state = createGame("strategy-commitment"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.autonomousStrategySinceMonth = state.clock.totalMonths; family.food = 100_000; family.treasury = 100_000;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 6 });
+    expect(result.state.families[result.state.playerFamilyId].activeStrategy).toBe("prosperity");
+    expect(result.emittedEvents.filter(item => item.type === "FAMILY_STRATEGY_CHANGED")).toHaveLength(0);
+  });
+
+  it("keeps one martial breakthrough focus training outside the martial strategy", () => {
+    const state = createGame("persistent-martial-focus"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.autonomousStrategySinceMonth = state.clock.totalMonths; family.food = 100_000; family.treasury = 100_000;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 2 });
+    const focusId = result.state.families[result.state.playerFamilyId].autonomousMartialFocusId;
+    expect(focusId).toBeDefined();
+    const learning = result.state.characters[focusId!].workLearning!;
+    expect(learning.martialPracticeDays + learning.bodyTrainingDays).toBeGreaterThan(0);
+  });
+
+  it("assigns productive fallback work instead of leaving qualified adults idle", () => {
+    const state = createGame("productive-fallback"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.autonomousStrategySinceMonth = state.clock.totalMonths; family.food = 100_000; family.treasury = 100_000;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    const managedFamily = result.state.families[result.state.playerFamilyId];
+    const officials = new Set([managedFamily.leaderId, managedFamily.coLeaderId, managedFamily.stewardId, managedFamily.coStewardId, managedFamily.autonomousMartialFocusId]);
+    const idleAdults = Object.values(result.state.characters).filter(person => person.status === "alive" && !person.cultivation && !person.occupation && !officials.has(person.id) && result.state.clock.totalMonths - person.identity.birthMonth >= 16 * 12);
+    expect(idleAdults).toHaveLength(0);
+  });
+
+  it("turns immortal duties into personal and family contribution", () => {
+    const state = createGame("cultivator-contribution"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.immortalPath.unlocked = true; family.spiritFood = 100; family.treasury = 0; state.characters[id].spiritualAptitude = "medium"; state.characters[id].contributionPoints = 0;
+    state.characters[id].cultivation = { realm: "qi_refining", layer: 4, progress: 0, duty: "guard", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const beforePersonal = state.characters[id].contributionPoints; const beforeFamily = family.contributionTreasury;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.characters[id].contributionPoints).toBeGreaterThan(beforePersonal);
+    expect(result.state.characters[id].totalContributionPoints).toBeGreaterThan(0);
+    expect(result.state.families[result.state.playerFamilyId].contributionTreasury).toBeGreaterThan(beforeFamily);
+  });
+
+  it("makes breakthrough-ready sect disciples work toward the protected spirit reserve", () => {
+    const state = createGame("breakthrough-reserve"); const family = state.families[state.playerFamilyId]; const focusId = characterId("duc-binh"); const helperId = characterId("van-hung");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity"; family.autonomousStrategySinceMonth = 0;
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 1; family.spiritFood = 20; family.food = 100_000; family.treasury = 100_000;
+    state.characters[focusId].spiritualAptitude = "medium"; state.characters[focusId].cultivation = { realm: "qi_refining", layer: 6, progress: 100, duty: "cultivate", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    state.characters[helperId].spiritualAptitude = "low"; state.characters[helperId].cultivation = { realm: "qi_refining", layer: 2, progress: 0, duty: "cultivate", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.families[result.state.playerFamilyId].autonomousCultivationFocusId).toBe(focusId);
+    expect(result.state.characters[focusId].cultivation?.duty).toBe("sect_service");
+    expect(result.state.characters[helperId].cultivation?.duty).toBe("sect_service");
+  });
+
+  it("puts even the cultivation focus on sect service during a spirit-food crisis", () => {
+    const state = createGame("cultivation-supply-crisis"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 5; family.spiritFood = 0; family.food = 100_000; family.treasury = 100_000;
+    state.characters[id].spiritualAptitude = "high";
+    state.characters[id].cultivation = { realm: "qi_refining", layer: 7, progress: 0, duty: "cultivate", affiliation: "sect", stability: 80, shortageMonths: 1, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.characters[id].cultivation).toMatchObject({ duty: "sect_service", shortageMonths: 0 });
+  });
+
+  it("moves a starving resident guardian onto the spirit field before defending visibility", () => {
+    const state = createGame("resident-supply-crisis"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 2; family.immortalPath.visibility = 70; family.spiritFood = 0; family.food = 100_000; family.treasury = 100_000;
+    state.characters[id].spiritualAptitude = "high";
+    state.characters[id].cultivation = { realm: "awakening", layer: 0, progress: 0, duty: "guard", affiliation: "clan", stability: 80, shortageMonths: 1, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.characters[id].cultivation).toMatchObject({ duty: "spirit_farming", shortageMonths: 0 });
+  });
+
+  it("lets spirit-field storage reach the protected Foundation Establishment budget", () => {
+    const state = createGame("foundation-storage"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity"; family.autonomousStrategySinceMonth = 0;
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 5; family.immortalPath.favor = 100;
+    family.spiritFood = 315; family.food = 100_000; family.treasury = 100_000;
+    state.characters[id].spiritualAptitude = "high"; state.characters[id].cultivation = { realm: "qi_refining", layer: 9, progress: 120, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 3 });
+    expect(result.state.characters[id].cultivation?.breakthrough).toMatchObject({ targetRealm: "foundation_establishment", cost: 300 });
+  });
+
+  it("spends favor to cool critical immortal visibility under Full Autonomy", () => {
+    const state = createGame("visibility-mitigation"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity"; family.autonomousStrategySinceMonth = 0;
+    family.immortalPath.unlocked = true; family.immortalPath.visibility = 90; family.immortalPath.favor = 10; family.food = 100_000; family.treasury = 100_000;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.emittedEvents.some(item => item.type === "IMMORTAL_VISIBILITY_MITIGATED")).toBe(true);
+    expect(result.state.families[result.state.playerFamilyId].immortalPath.favor).toBeLessThan(10);
   });
 
   it("compacts more events than V8 can safely accept as spread arguments", () => {

@@ -115,6 +115,22 @@ export function selectFamilySummary(state: GameState) {
   };
 }
 
+export function selectAutonomyAssessment(state: GameState) {
+  const family = state.families[state.playerFamilyId];
+  const living = Object.values(state.characters).filter(person => person.status === "alive");
+  const officials = new Set([family.leaderId, family.coLeaderId, family.stewardId, family.coStewardId, family.autonomousMartialFocusId]);
+  const idleAdults = living.filter(person => !person.cultivation && !person.occupation && !officials.has(person.id) && !person.bodyTraining && !person.martialTrainingArtId && ageOf(person, state.clock.totalMonths) >= 16);
+  const strategyAgeMonths = Math.max(0, state.clock.totalMonths - (family.autonomousStrategySinceMonth ?? state.clock.totalMonths));
+  const commitmentMonths = state.clock.totalMonths < 720 ? 12 : 24;
+  return {
+    strategyAgeMonths, commitmentMonths,
+    strategyLockedMonths: Math.max(0, commitmentMonths - strategyAgeMonths),
+    martialFocus: family.autonomousMartialFocusId ? state.characters[family.autonomousMartialFocusId] : undefined,
+    cultivationFocus: family.autonomousCultivationFocusId ? state.characters[family.autonomousCultivationFocusId] : undefined,
+    idleAdults,
+  };
+}
+
 export function selectCharacterBenefits(state: GameState, id: CharacterId) {
   const person = state.characters[id];
   if (!person) return undefined;
@@ -128,16 +144,18 @@ export function selectCharacterBenefits(state: GameState, id: CharacterId) {
       : cultivation.realm === "qi_sensing" ? 1 : 0;
   const teachingRevenue = 3 + power * 4;
   const sectRevenue = 6 + power * 5;
+  const sectUpkeep = cultivation.duty === "cultivate" ? Math.ceil(spiritFoodDemand(person) / 1.5) : spiritFoodDemand(person);
+  const sectSpiritSupport = Math.max(1, Math.ceil((sectUpkeep - 1) * .6));
   return {
     person, power, longevityOffset, spiritDemand: spiritFoodDemand(person), guardRevenue,
-    teachingCapacity, teachingRevenue, sectRevenue,
+    teachingCapacity, teachingRevenue, sectRevenue, sectSpiritSupport,
     lines: [
       `Sức mạnh tiên đạo ${power}.`,
       `Tiêu hao ${spiritFoodDemand(person)} linh thực/tháng với nhiệm vụ hiện tại.`,
       `Mốc tuổi thọ cộng thêm tương đương ${longevityOffset} năm.`,
       `Trấn thủ: ${power} phòng thủ, tối đa ${guardRevenue} tiền/tháng.`,
       `Truyền pháp: ${teachingCapacity} suất, tối đa ${teachingRevenue} tiền/tháng.`,
-      `Tông môn: ${sectRevenue} tiền + 1 linh thực + 0,5 favor/tháng.`,
+      `Tông môn: ${sectRevenue} tiền + ${sectSpiritSupport} linh thực + 0,5 favor/tháng.`,
     ],
   };
 }

@@ -35,7 +35,7 @@ describe("game read model", () => {
     family.governanceMode = "full_autonomy"; family.activeStrategy = "martial"; family.treasury = 100_000; family.contributionTreasury = 100_000;
     family.projects.training_ground = 5; family.projects.martial_hall = 3;
     const development = selectProjectDevelopment(state);
-    expect(development.next?.projectId).toBe("clinic");
+    expect(development.next?.projectId).toBe("farmland");
     expect(development.reserve).toBeGreaterThan(0);
     expect(development.projects.find(project => project.projectId === "training_ground")).toMatchObject({
       manualBlockReason: "Đã đạt cấp tối đa.",

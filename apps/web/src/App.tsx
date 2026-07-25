@@ -7,7 +7,7 @@ import type {
 import {
   ageOf, cultivationName, cultivationPower, DUTY_NAMES, MARTIAL_RANK_NAMES, MARTIAL_RANK_ORDER,
   nameOf, OCCUPATION_NAMES, PROJECT_NAMES, selectBreakthrough, selectCharacterBenefits, selectCultivationCandidates,
-  selectFamilySummary, selectImmortalJourney, selectOccupationCounts, selectProjectDevelopment,
+  selectAutonomyAssessment, selectFamilySummary, selectImmortalJourney, selectOccupationCounts, selectProjectDevelopment,
 } from "../../../packages/game-read-model/src/index.js";
 import { GameClient } from "./gameClient.js";
 
@@ -57,7 +57,7 @@ interface ScreenProps {
 }
 
 function Overview({ state, run, selectPerson, reports }: ScreenProps) {
-  const summary = selectFamilySummary(state); const { family, guardian } = summary;
+  const summary = selectFamilySummary(state); const autonomy = selectAutonomyAssessment(state); const { family, guardian } = summary;
   const decisions = family.decisionLog.slice(-4).reverse();
   const alerts: Array<{ title: string; body: string; tone: string }> = [];
   if (summary.foodMonths < 6) alerts.push({ title: "Kho lương nguy cấp", body: `Chỉ còn ${format(summary.foodMonths)} tháng lương thực.`, tone: "danger" });
@@ -126,6 +126,12 @@ function Overview({ state, run, selectPerson, reports }: ScreenProps) {
             <option value="survival">Sinh tồn</option><option value="prosperity">Thương nghiệp</option><option value="education">Giáo dục</option><option value="martial">Võ bị</option>
           </select>
         </label>}
+        {family.governanceMode === "full_autonomy" && <div className="autonomy-status">
+          <div className="resource-row"><span>Giữ đường lối</span><b>{autonomy.strategyLockedMonths ? `còn ${autonomy.strategyLockedMonths} tháng` : "có thể đổi"}</b></div>
+          <div className="resource-row"><span>Mũi nhọn võ đạo</span><b>{nameOf(autonomy.martialFocus)}</b></div>
+          <div className="resource-row"><span>Mũi nhọn tiên đạo</span><b>{nameOf(autonomy.cultivationFocus)}</b></div>
+          <div className="resource-row"><span>Người lớn nhàn rỗi</span><b>{autonomy.idleAdults.length}</b></div>
+        </div>}
       </Card>
     </div>
     <Card title="Quyết sách gần đây" eyebrow="TOÀN QUYỀN GIẢI THÍCH">
@@ -380,7 +386,7 @@ function CharacterDrawer({ state, id, close, run }: { state: GameState; id: Char
       <Card title="Cảnh giới" eyebrow="NĂNG LỰC">
         <div className="detail-pair"><span>Võ đạo</span><b>{MARTIAL_RANK_NAMES[person.martialRank]}</b></div>
         <div className="detail-pair"><span>Tiên đạo</span><b>{person.cultivation ? cultivationName(person) : "Chưa nhập đạo"}</b></div>
-        <div className="detail-pair"><span>Cống hiến</span><b>{format(person.contributionPoints)}</b></div>
+        <div className="detail-pair"><span>Cống hiến</span><b>{format(person.contributionPoints)} hiện có · {format(person.totalContributionPoints ?? person.contributionPoints)} tích lũy</b></div>
         {person.servantEmployment && <><div className="detail-pair"><span>Hợp đồng</span><b>{person.servantEmployment.contractKind === "martial_retainer" ? "Võ khách" : "Người hầu"}</b></div><div className="detail-pair"><span>Lương</span><b>{person.servantEmployment.monthlyWage ?? 1}/tháng</b></div></>}
       </Card>
       {benefits && <Card title="Lợi ích cho gia tộc" eyebrow="PAYOFF HIỆN TẠI"><ul className="benefit-list">{benefits.lines.map(line => <li key={line}>{line}</li>)}</ul></Card>}

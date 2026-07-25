@@ -109,6 +109,7 @@ export interface CharacterState {
   servantEmployment?: ServantEmployment;
   workLearning: WorkLearningState;
   contributionPoints: number;
+  totalContributionPoints?: number;
   educationGrantPoints: number;
   martialArtProgress: Record<string, MartialArtProgress>;
   martialRank: MartialRank;
@@ -205,6 +206,12 @@ export interface FamilyState {
   governanceMode: GovernanceMode;
   /** The leader's standing policy. It guides the steward when autonomy is enabled. */
   activeStrategy: FamilyStrategy;
+  /** Full Autonomy uses commitment windows instead of changing policy at every threshold crossing. */
+  autonomousStrategySinceMonth?: number;
+  /** Persistent elite target prevents short policy changes from resetting all high-rank progress. */
+  autonomousMartialFocusId?: CharacterId;
+  /** Persistent breakthrough target reserves spirit food until the selected attempt is funded. */
+  autonomousCultivationFocusId?: CharacterId;
   /** A bounded, player-visible record of autonomous decisions. */
   decisionLog: FamilyDecision[];
   /** Permanent institutional knowledge accumulated through productive work across generations. */
@@ -216,7 +223,12 @@ export interface FamilyState {
   contributionTreasury: number;
   projects: Record<FamilyProjectId, number>;
   activeSupplies: Partial<Record<SupportSupplyId, number>>;
-  research: { active?: FamilyResearchId; tracks: Record<FamilyResearchId, { xp: number; totalXp: number; level: number }> };
+  research: {
+    active?: FamilyResearchId;
+    tracks: Record<FamilyResearchId, { xp: number; totalXp: number; level: number }>;
+    selectionSource?: "manual" | "autonomous";
+    focusSinceMonth?: number;
+  };
   assets: Partial<Record<FamilyAssetId, true>>;
   /** Settled branch estates that permanently expand the clan's economic base. */
   branchEstates: number;

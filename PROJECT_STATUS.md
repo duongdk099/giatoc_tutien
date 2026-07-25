@@ -1,7 +1,7 @@
 # Phạm Gia Ký — Project Status & Technical Reference
 
-> Cập nhật: 24/07/2026
-> Trạng thái: **MVP simulation core / Ready for immortal-path vertical slice**
+> Cập nhật: 25/07/2026
+> Trạng thái: **v0.12.0 / UI v1 + Martial & immortal service economy**
 > Mục đích tài liệu: nguồn tham chiếu chung cho người làm game và Codex. Tài liệu này phân biệt rõ giữa **đã code**, **được thiết kế trong `plan.md`**, và **chưa làm**.
 
 ---
@@ -48,7 +48,15 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - CLI interactive qua `--interactive`, gồm quản lý nghề, quản gia, người hầu, cống hiến, dạy học, trade, save/load, võ học, thực hành, bế quan, tìm bí kíp và advance theo ngày/tháng.
 - Unit test: determinism, save/load round-trip, command invalid.
 - Typecheck TypeScript.
-- Kho dùng một tài nguyên macro `food`; một đơn vị là khẩu phần hoàn chỉnh cho một phàm nhân trong một tháng. Nhu cầu cá nhân tăng gấp đôi qua mỗi cảnh giới (`1, 2, 4, 8...`), và toàn bộ dự trữ, cứu trợ, trade, phân công farmer, quỹ an toàn cùng tuyển người hầu đều dùng tổng khẩu phần quy đổi. `spiritFood` đã có trong state ở mức 0 để dành cho vertical slice tiên lộ, chưa có nguồn sản xuất.
+- Kho dùng một tài nguyên macro `food`; một đơn vị là khẩu phần hoàn chỉnh cho một phàm nhân trong một tháng. Nhu cầu cá nhân tăng gấp đôi qua mỗi cảnh giới (`1, 2, 4, 8...`), và toàn bộ dự trữ, cứu trợ, trade, phân công farmer, quỹ an toàn cùng tuyển người hầu đều dùng tổng khẩu phần quy đổi. `spiritFood` là kho riêng của tiên đạo, có nguồn từ tiếp xúc tiên nhân, linh điền và phụng sự tông môn, đồng thời bị tu sĩ tiêu hao theo cảnh giới/nhiệm vụ.
+- Tiên duyên first-playable đã có: rumor xuất hiện từ thương nghiệp, học thuật, giang hồ hoặc đức vận; mỗi tin có sự thật ẩn, độ tin, chi tiết, freshness và hạn cơ hội. Người chơi cử một nhân vật điều tra theo bốn cách, đầu tư 0–100 tiền, có thể phát hiện lừa đảo hoặc nâng thành cơ hội đã xác thực.
+- Tiếp xúc cơ hội đã xác thực dùng đại diện và cách ứng xử `respectful/gift/service`. Thành công mở favor, phép thử linh căn, pháp môn khai linh và gói linh thực hữu hạn; thất bại làm suy yếu manh mối nhưng không xóa vô lý toàn bộ tuyến.
+- Linh căn được sinh deterministic theo seed/character, ẩn tới khi dùng 1 linh thực kiểm tra. Huyết mạch tu sĩ chỉ thêm một xác suất nhỏ có trần. Người đủ tư chất từ 12 tuổi có thể khai linh tại gia hoặc vào tông môn.
+- Tu luyện đã chạy từ Khai linh → Dẫn Khí → Luyện Khí tầng 1–9 → Trúc Cơ. Tốc độ phụ thuộc tư chất, affiliation, nhiệm vụ, linh thực, ổn định và đạo thương. Phá cảnh có chi phí/thời gian/rủi ro; thất bại mất tiến độ và chịu đạo thương dài. Trúc Cơ cần 300 linh thực cùng Linh điền cấp 3 hoặc favor tông môn đủ mạnh.
+- Tu sĩ chỉ giữ một nhiệm vụ `cultivate/guard/teach/spirit_farming/sect_service/conceal`. Tu sĩ tại gia mới trấn thủ/chăm linh điền; đệ tử tông môn tu nhanh và tạo favor/trợ cấp nhưng không được tính là guardian cư trú. Người làm `teach` tạo capacity hữu hạn để khai linh thêm hậu bối.
+- Nhiệm vụ tu sĩ đã nối vào kinh tế: `guard`/`teach` nhận phí theo sức mạnh nhưng chịu trần thị trường địa phương; `sect_service` trả tiền, 1 linh thực và favor mỗi tháng, đổi lại tiến độ tu luyện thấp hơn, visibility tăng và có rủi ro nhỏ chịu đạo thương khi làm nhiệm vụ.
+- Linh điền cấp 1–5 tiêu tiền và công đức, tạo linh thực theo cấp và số tu sĩ chăm sóc. Thiếu linh thực dừng tiến độ, giảm stability và gây đạo thương sau nhiều tháng. Phát triển công khai tăng visibility; áp lực giới tu hành có thể lấy tiền/linh thực, trong khi guardian đủ mạnh đẩy lui và nhận prestige.
+- Tiên duyên dùng RNG stream riêng có trong save, nên lựa chọn điều tra/phá cảnh không làm xê dịch chuỗi roll sinh, tử, hôn nhân hoặc võ đạo.
 - Kho nhắm tới mức dự trữ 12 tháng; nếu xuống dưới 6 tháng thì tự mua chợ hướng về mức 12 tháng khi ngân quỹ cho phép.
 - Làm ruộng tạo trực tiếp khẩu phần `food`; hạt giống thường và ba kho hoa quả/thịt/gạo đã được loại bỏ.
 - Trade tay chỉ bán được lượng trên ngưỡng báo động sáu tháng; trade tự động giữ 12 tháng, hoặc 24 tháng dưới đường lối Võ bị.
@@ -60,13 +68,15 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Mỗi nhân vật có điểm cống hiến; trẻ có 120 điểm trợ cấp học, người lớn có 20. Farm, trade, dạy học và thực hành võ học tạo/di chuyển điểm theo luật thiết kế.
 - Võ đạo đã có bế quan đột phá theo ngưỡng Luyện Thân → Võ Thánh; quản gia tự cho người thường luyện quyền gia truyền khi kho đạt 24 tháng và tự xếp đột phá khi đủ điều kiện. Có lệnh tìm võ học mới: mất 30 ngày và 10 tiền.
 - Quản gia tự lo giáo dục khi kho không khẩn: chọn teacher có Trí/Sức ≥ 40, xếp trẻ dưới 16 tuổi còn điểm cống hiến vào học, tối đa 5 học trò/thầy; dưới ngưỡng lương thực 6 tháng thì tạm dừng lớp.
-- Hệ quản trị có ba mode: **Thủ công**, **Hỗ trợ** và **Toàn quyền**. Ở Hỗ trợ, người chơi đặt đường lối còn quản gia chọn người trưởng thành thông minh nhất không phải tộc trưởng làm quản gia (đồng hạng Trí tuệ có đồng quản gia), rồi lo farm/trade, giáo dục trẻ, luyện võ và đột phá. Quản gia chỉ xếp đủ farmer để duy trì/khôi phục mục tiêu food rồi giải phóng phần lao động còn lại. Ở Toàn quyền, tộc trưởng tự đánh giá và đổi đường lối mỗi ba tháng còn quản gia thực thi mọi quyết định hợp lệ, kể cả đổi nghề tộc trưởng, nhận người hầu, lập kế hoạch nhân lực, tuyển người theo chuyên môn và cử người tìm võ học. Lệnh tay của người chơi luôn có hiệu lực tức thời.
+- Hệ quản trị có ba mode: **Thủ công**, **Hỗ trợ** và **Toàn quyền**. Ở Hỗ trợ, người chơi đặt đường lối còn quản gia chọn người trưởng thành thông minh nhất không phải tộc trưởng làm quản gia (đồng hạng Trí tuệ có đồng quản gia), rồi lo farm/trade, giáo dục trẻ, luyện võ và đột phá. Quản gia chỉ xếp đủ farmer để duy trì/khôi phục mục tiêu food rồi giải phóng phần lao động còn lại. Ở Toàn quyền, tộc trưởng tự đánh giá và đổi đường lối mỗi ba tháng còn quản gia thực thi mọi quyết định hợp lệ, kể cả đổi nghề tộc trưởng, nhận người hầu, lập kế hoạch nhân lực, tuyển người theo chuyên môn, tìm võ học và vận hành toàn bộ tiên duyên. Bot giữ quỹ sinh tồn khi điều tra/tặng lễ, tự chọn đại diện/cách tiếp xúc, thử linh căn, khai linh tại gia hoặc tông môn, xây linh điền, chia duty, giữ dự trữ linh thực, phá cảnh và phản ứng với visibility. Lệnh tay của người chơi luôn có hiệu lực tức thời.
 - Có bốn đường lối: Sinh tồn, Thương nghiệp, Giáo dục, Võ bị. Toàn quyền tự chọn theo thứ tự an toàn kho → trẻ cần học → tích tiền → võ đạo; Hỗ trợ/Thủ công nhận đường lối do người chơi đặt. Đường lối tăng 10% hiệu suất mảng tương ứng; Trí tuệ tộc trưởng tăng thêm 5% mỗi 20 điểm. `decisionLog` lưu 50 quyết sách lớn tự động gần nhất và CLI hiển thị bằng `decisions`.
 - Cống hiến đã có vòng đời: 70% công lao mới vào cá nhân, 30% vào công đức gia tộc; khi chết, cống hiến công lao được chia nửa cho người thừa kế và nửa cho quỹ chung. Trợ cấp học trẻ em không được thừa kế; quỹ chung tiếp tục trả học phí khi trẻ cạn điểm.
 - Ngân quỹ dùng để xây sáu công trình cấp 1–5: ruộng đất, thương đội, học đường, võ trường, nhà ở và dược phòng. Chúng lần lượt tăng farm, trade, sức chứa lớp, tốc độ thực hành võ, giới hạn nhân khẩu và giảm tử vong. CLI có `projects` và `build`; Toàn quyền tự đầu tư theo đường lối mỗi ba tháng khi vẫn còn quỹ dự phòng.
 - Bổ sung kinh tế vận hành: cứu trợ thực phẩm mua chợ giá 3,6 tiền/khẩu phần thay cho bổ sung miễn phí; quỹ an toàn Toàn quyền phụ thuộc dân số, sáu tháng tiền ăn và lương người hầu. Có bốn vật tư tháng: dược thang, sách vở, dụng cụ luyện võ, nông cụ; CLI mua bằng `supply`, Toàn quyền tự mua theo đường lối nếu vẫn an toàn.
 - Toàn quyền có ngân sách phúc lợi năm, tiêu 10–30% tiền dư sau quỹ an toàn. Cống hiến cá nhân là điều kiện nhận bồi bổ; võ giả cảnh giới cao tiêu nhiều cống hiến nhưng nhận phần tôi thể lớn hơn, tăng Sức khỏe/Võ thuật và chuyển một phần chi tiêu thành Prestige.
 - Tuyển người hầu giá 1–10; giá nay phản ánh kinh nghiệm của người trưởng thành thay vì dải 1–10 không tạo bonus sản xuất. Toàn quyền tính nhu cầu farmer/teacher/trader/phát triển võ bị, chọn chuyên môn và mức giá theo đường lối, giữ quỹ sáu tháng food cùng một năm lương, giới hạn tỷ lệ người hầu/sức chứa và cooldown sáu tháng. Lương là 1 tiền/tháng, nợ hai tháng thì tự rời; sau 30 năm họ có thể xin nhập tộc.
+- Võ đường biến Võ sư thành nguồn thu từ dạy võ/hộ viện/bảo tiêu. Doanh thu tăng theo cảnh giới nhưng tổng bị chặn bởi nhu cầu dựa trên reputation, Caravan, chi tộc và cấp Võ đường, tránh xếp vô hạn Võ sư để in tiền.
+- `hire-martial <rank>` ký võ khách theo phí và lương riêng từng cảnh. Trần là một cảnh dưới tộc nhân còn sống mạnh nhất (Cường Cốt → thuê Luyện Thân, Tráng Sĩ → thuê Cường Cốt...); võ khách thuê không tự nâng trần. Full Autonomy Võ bị/Thương nghiệp tự chiêu mộ theo cooldown 24 tháng, sức chứa Võ đường và quỹ đủ hai năm lương.
 - Phúc lợi Toàn quyền giữ giá điểm cống hiến tăng gấp đôi theo cảnh giới (`100 → 200 → 400...`). Người nhiều điểm được dùng nhiều suất trong cùng kỳ nếu cả điểm cá nhân và ngân sách sau quỹ sinh tồn còn đủ; hệ thống cấp theo vòng để không một người vét ngân sách, còn hiệu quả Sức giảm dần theo căn bậc hai và Võ tối đa +1 mỗi kỳ.
 - Gia tộc có ba truyền thừa vĩnh viễn cấp 0–20: Nông học nhận EXP từ food thực tế, Thương đạo từ doanh thu đã bán, Gia học từ student-month thực sự được chi trả. EXP tới cấp kế tăng theo `120 × (level + 1)^1.5`; chức danh không tạo kết quả thì không farm được EXP. Các cấp tăng hiệu suất tuyến tính và milestone cấp 5/10/15 giảm chi phí đúng ngành, tăng sức chứa lớp, rút ôn thi hoặc nâng trần học theo thầy.
 - Hậu bối 6–19 tuổi được catch-up khi Trí/Sức/Võ còn dưới 65% chuẩn cha mẹ hoặc trung bình ba tiền bối mạnh nhất: tốc độ `2x + 5%/cấp Gia học + 10%/cấp Học đường`, tự dừng khi bắt kịp. Tuổi 16 nhận nền tảng nhỏ tối đa 1–3 điểm và định hướng farm/trade/education/martial theo governance, không phát sinh thao tác tay.
@@ -74,8 +84,8 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Save schema v5 thay `spouseId` đơn bằng `spouseIds` và `marriages` có lịch sử/đánh dấu gia thất; v1–v4 tự migrate. Luyện Thân có tối đa 2 phối ngẫu, Cường Cốt 2, Tráng Sĩ 3, Hào Kiệt+ 4; xác suất phối ngẫu thêm giảm `30% → 10% → 3%`. Nữ mở hôn phối thêm khi thực lực cao hơn chồng; Cường Cốt ghép được Luyện Thân. Người ngoài giữ họ gốc, con vẫn thuộc Phạm gia.
 - Housing là công trình không giới hạn: `60 + 10×min(cấp,5) + 15×max(cấp-5,0)` chỗ; cấp 1–5 tạo 1 gia thất/cấp, cấp 6+ tạo 2/cấp. Mỗi hôn phối thêm cần một gia thất; hôn phối mới buộc còn 12 tháng food sau khi thêm người và quỹ sáu tháng. Con có phụ huynh Cường Cốt+ nhận Sức `+2` mỗi tier trên Luyện Thân (trần +10) và Martial Talent `+1`/tier (trần +5).
 - Người chơi vẫn có thể tự xây Housing không giới hạn. Toàn quyền chỉ tự xây tới mốc thận trọng tăng theo Nông học/Thương đạo; sinh nở tự dừng khi hết chỗ hoặc food còn dưới 12 tháng, giữ advance dài hạn không bị runaway.
-- Võ uy của người tộc nhân mạnh nhất nay tăng farm/luyện võ `+25%` mỗi tier và giảm chết tự nhiên `-25%` mỗi tier (trần `-75%`). Curve chết nền sau tuổi 55 đã được hạ để người thường không rơi hàng loạt quá sớm; food chống đói, còn Võ uy và cảnh giới mới là lớp kéo dài tuổi thọ.
-- Lực sĩ hộ tộc là hiệu ứng quần thể dẫn xuất từ người sống Luyện Thân+: mỗi 5 người tăng một cấp, tối đa 5. Mỗi cấp cho farm toàn tộc `+12%`, tử vong tự nhiên `-9%` và giá Housing `-12%`; Luyện Thân cá nhân có farm multiplier 1,35 để khẩu phần x2 không trở thành bất lợi lao động. CLI status và advance report hiện quân số/cấp/bonus này.
+- Võ uy của người tộc nhân mạnh nhất dùng diminishing return: Luyện Thân/Cường Cốt/Tráng Sĩ/Hào Kiệt cho Farm `+15/+30/+40/+45%`, tử vong tự nhiên `-10/-20/-30/-40%`; tầng cao chỉ thêm 5% Farm và tử vong chặn ở -50%. Luyện võ từ Võ uy chỉ áp cho người dưới Hào Kiệt, nên phá cảnh cao dựa vào công pháp/Cầu đạo thay vì snowball quần thể.
+- Dẫn võ truyền mạch thay Lực sĩ hộ tộc: Cường Cốt+ kèm tối đa 3 tộc nhân đúng hai cảnh giới dưới mình để đẩy họ lên cảnh kế tiếp; Võ sư kèm 5. Có 1/3/6 cường giả đang dẫn võ thì người được kèm luyện Sức/Võ `+20/+35/+50%`, yêu cầu phá cảnh `-5/-7,5/-10%`; không tự cấp cảnh giới, không buff farm/chết/Housing.
 - Gia vận an định là buff hậu bối tự động: 12/24 tháng food, chỗ ở dư an toàn và không nợ lương cho người dưới 20 tuổi học/làm/luyện nhanh hơn 20%/40%; mỗi cấp Lực sĩ dưỡng mạch thêm 5%. Mốc 16 tuổi dùng Gia học cấp 5/10 cho nền tảng hướng nghiệp bị chặn trần `+2/+5`, cộng tối đa 3 võ điểm từ võ mạch; không tự tặng cảnh giới.
 - Teacher từ Luyện Thân/Cường Cốt/Tráng Sĩ dạy cả Trí lẫn Võ ở tốc độ `2×/4×/8×` (trần 8×); ôn mốc thi cũng rút theo cảnh giới. Tộc nhân trưởng thành có từ 300 điểm cống hiến được vừa làm vừa học một lớp ở 60%, từ 1.000 điểm đạt 100%; mỗi tháng đóng 1 điểm cá nhân và không được đứng lớp cùng lúc.
 - Huyết mạch võ giả khởi từ cha/mẹ Luyện Thân+: con nhận nền sinh `Sức +5/Talent +1`, tự luyện từ 10 tuổi và tuổi 16 được đẩy tới ngưỡng Luyện Thân; Cường Cốt là `+12/+3`, Tráng Sĩ+ `+20/+5` cùng mốc luyện sớm/nhanh hơn. Đây là nền và ngưỡng, không tự cấp cảnh giới.
@@ -86,9 +96,11 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Terminal UX phase 1 hoàn thành: dashboard có cảnh báo, `tasks`, màn `economy`/`work`/`contribution`/`martial-arts`, alias lệnh ngắn và báo cáo advance được gộp theo farm/trade thay vì spam từng nhân vật.
 - Phase F: Võ hội 180 ngày tự tham dự mỗi 5 năm khi có Hào Kiệt và tiền dư, tạo danh vọng/địch luyện cho tối đa 3 võ giả. Chi tộc tự lập theo dân số lớn và ngân quỹ; mỗi chi tộc tốn 12% dư + công đức, vĩnh viễn thêm 30 housing và 8% farm (tối đa 5).
 - Phase G: Hành tẩu giang hồ 90 ngày là hoạt động vui và an toàn: Trừ phỉ/Hộ tống/Tranh bá tự chọn theo morality/đường lối, đổi tiền và võ lực lấy tiền, danh vọng và địch luyện. Đại yến tế tổ mỗi 5 năm chi 5% tiền dư, tăng prestige/reputation và phúc khí hôn phối/hậu bối 24 tháng.
-- Save schema hiện là v10/game v0.10.0; save v1–v9 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, Võ hội, chi tộc và hoạt động giang hồ/tế tổ.
+- Save schema hiện là v12/game v0.12.0; save v1–v11 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên và hợp đồng/lương nhân sự.
 - Quản gia Full Governance: đội Võ bị có nhiệm vụ `cultivator` riêng, không bị giả làm farmer/trader; trader bị giới hạn quota sau food, học viện, y tế và nghề chuyên môn. Từ 80 dân, sau khi housing an toàn, bot tự ưu tiên Academy/Clinic đến cấp phù hợp quy mô.
-- Kiểm tra integration: có 56 unit test, gồm determinism 100 năm, input immutability và báo cáo advance, migration save v1–v9→v10, đa hôn phối, housing mở rộng, huyết mạch/căn cơ võ giả, Lực sĩ hộ tộc, Gia vận/hậu bối, Teacher võ giả và người lớn vừa làm vừa học, Võ khố, Tộc học viện, nghề chuyên môn/truyền thừa nghề, Cầu đạo ngoại vực, Võ hội, chi tộc, Hành tẩu giang hồ, Đại yến tế tổ, Võ đường/tài sản, catch-up hậu bối, võ mạch, cây gia phả CLI, food macro, phúc lợi và governance.
+- Web UI v1 đã hoàn thành bằng React + Vite: dashboard, cảnh báo guardian/thâm hụt bảo hộ, bảng nhân khẩu virtualized và hồ sơ nhân vật, kinh tế/hợp đồng, võ đạo, tiên đạo, công trình/nghiên cứu, quyết sách/biên niên. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện.
+- UI hiển thị payoff hiện tại của từng tu sĩ theo cảnh giới và duty, gồm sức mạnh bảo hộ, thọ nguyên cộng thêm, nhu cầu linh thực, suất dạy và thu nhập. Autosave trình duyệt dùng save schema v12; người chơi có thể import/export JSON và tạo run mới bằng seed.
+- Kiểm tra integration: có 81 unit test, gồm 3 test read-model UI, migration tới v12, điều tra/xác thực intel, tuyến tu luyện, kinh tế Võ sư/tiên vụ, khóa trần tuyển võ khách, lương hợp đồng, các luồng Toàn quyền và hồi quy nén 150.000 event không tràn call stack.
 - Full governance có chế độ phục hồi nhân khẩu sau năm đầu nếu còn dưới 15 người: chuyển Sinh tồn, tích/mua kho 18 tháng, tăng nhẹ hôn phối và sinh sản, ngừng chi võ bị/nghiên cứu; test hồi quy bảo đảm không bán kho về ngưỡng cũ hoặc đốt tiền trong lúc khẩn cấp.
 - Soak Lực sĩ/Võ uy/Toàn quyền: 50 năm trên `corps-a/b/c` cho 40–52 người sống, 14–18 Luyện Thân+ (Lực sĩ cấp 2–3), 23,3–24 tháng food, 1.135–5.352 tiền và Housing cấp 2–3; advance mất 1,9–2,5 giây/seed. Kho giữ quanh mục tiêu thay vì vô hạn, dân số tăng nhanh hơn nhưng chưa vượt sức chứa hoặc làm food runaway.
 - Soak Gia vận 50 năm trên `legacy-a/b/c`: 34–47 người sống, 9–16 hậu bối dưới 20, 15–16 Luyện Thân+ (Lực sĩ cấp 3), 22,5–24 tháng food, 1.073–1.604 tiền và Housing cấp 2–3; 1,6–2,5 giây/seed. Tăng trưởng thế hệ sau đã rõ nhưng không vượt chỗ ở hay làm thiếu food.
@@ -97,7 +109,10 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Soak Phase A+B: 150 năm `phase-ab-soak` ở Toàn quyền Võ hoàn tất không game-over: 203 người sống, 7.782 food, 10.550,79 tiền; Võ học hoàn thành cấp 5, Võ trường 5/Võ đường 3 và đã sắm Mộc nhân trận + Tàng thư võ học. Thời gian 21.009 ms, 7.970 event giữ lại.
 - Soak nghề/căn cơ: 150 năm `vocation-foundation-soak` Toàn quyền Võ hoàn tất không game-over: 210 người sống, 7.936 food, 8.153,61 tiền; truyền thừa Võ sư cấp 5, Võ học cấp 5 và 3 Huấn luyện viên đang hoạt động. Thời gian 10.684 ms.
 - Soak Toàn quyền 50 năm trên ba seed: 25–33 lượt thành niên, nhóm hậu bối 16–25 tuổi đạt trung bình Trí 41,5–47,3, Sức 17,4–18,5, Võ 12–19,1; kho còn 23,5–24 tháng, ngân quỹ 1.063–2.310 và tuyển 2–5 người hầu. Soak 100 năm vẫn giữ 23 tháng food, 2.474 tiền và võ mạch Cường Cốt; chưa có snowball kinh tế hay chết đói.
+- Soak tiên đạo Toàn quyền 100 năm `immortal-auto-b`: 174 người sống, tự mở tiên duyên, Linh điền cấp 5, 150 người đã thử linh căn, 2 tu sĩ còn sống, cao nhất Luyện Khí tầng 4, 303 linh thực và không game-over. Kho linh điền có trần dự trữ theo nhu cầu/cấp để không tích lũy vô hạn khi chưa có tu sĩ.
+- Soak kinh tế sức mạnh 100 năm trên `economy-a/b/c`: 117–165 người sống, đỉnh võ mạch Hào Kiệt, Võ đường cấp 3, 6 võ khách còn hợp đồng, 3–5 tu sĩ và ngân quỹ 15.152–62.970 tiền; cả ba seed giữ đủ 24 tháng food và không game-over. Kinh tế bật mạnh nhưng bị chặn bởi sáu suất võ khách, lương/cảnh giới và trần cầu thị trường.
 - Advance dài clone state đúng một lần ở biên command rồi mutate working copy nội bộ; benchmark cùng seed 1.200 tháng giảm từ 38.272 ms xuống 3.943 ms (nhanh 9,7×). Full test suite giảm từ khoảng 77,6 giây xuống 7,5 giây. Một timeline vẫn tuần tự để giữ determinism; worker pool chỉ phù hợp cho nhiều seed/nhánh độc lập hoặc để tách simulation khỏi UI tương lai.
+- Nén event dài hạn không còn dùng `splice(...compacted)`, tránh giới hạn số đối số của V8 làm crash `Maximum call stack size exceeded` ở gia tộc hàng trăm người. Ca hồi quy 400 Võ sư tạo 278.113 event trong một lệnh advance hoàn tất không RangeError. CLI Housing đã cộng đúng `+30` sức chứa mỗi chi tộc; kết hôn trong cùng tháng dừng ngay khi chạm trần.
 - Full governance được tối ưu cho gia tộc lớn: tái phân công/quyết sách theo quý hoặc khi có biến cố, kế hoạch võ bị và các hiệu ứng Võ uy/Lực sĩ được cache theo tháng, còn event farm/lương/học lặp được nén trước report. Benchmark `corps-a` 100 năm hiện hoàn tất 5,117 ms với 177 người sống, 208 report và 3.539 event giữ lại; advance không còn chậm lòi khi vượt mốc 100 năm.
 - `CommandResult.reports` trả tổng kết gia tộc và từng nhân vật theo delta/milestone/hoạt động/phúc lợi. CLI in report này sau `advance`; `reports`/`r` xem lại báo cáo gần nhất thay vì lặp event thô.
 
@@ -109,18 +124,19 @@ Các nội dung sau **có trong plan nhưng chưa được code**:
 - Bệnh tật, thương tích, hồi phục, thuốc men.
 - Kinh tế mở rộng: giá thị trường, chi phí, thu nhập ngoài trade, phá sản.
 - Activities mở rộng: escort, investigation, hire outsider, hủy/phân công UI và rủi ro.
-- Event system, lựa chọn sự kiện, effect system, pending event queue.
-- Intel/rumor, độ tin cậy tin tức, chuỗi gặp tiên nhân.
+- Event system tổng quát, effect engine và pending event queue dùng chung cho content ngoài tiên duyên; tuyến tiên duyên hiện dùng command/resolver typed riêng.
+- Tiên đạo mở rộng sau Trúc Cơ: Kim Đan trở lên, nhiều tông môn/faction/location, luyện đan-phù-trận chi tiết, chiến đấu tu sĩ và thị trường linh vật động.
 - Traits/modifier/requirement engine có nội dung gameplay thực.
 - Factions, locations, properties.
-- Web UI React/Vite/Zustand.
+- UI mobile/touch hoàn chỉnh; UI v1 hiện desktop-first.
+- Trực quan hóa cây gia phả và biểu đồ kinh tế theo thời gian trên web.
 - Desktop app Tauri.
-- Autosave storage, migration framework, content validator, save inspector.
+- Migration framework độc lập, content validator và save inspector chuyên dụng; autosave trình duyệt v1 đã có.
 - Soak/balance tests quy mô lớn.
 
 ### Kết luận chính xác
 
-Project hiện là **MVP simulation core chơi được qua terminal**: gia tộc, kinh tế cơ bản, người hầu, quản gia, giáo dục và võ đạo đã tạo thành một loop hoàn chỉnh. Nó chưa là game hoàn chỉnh; tuyến tin đồn/tìm tiên là vertical slice tiếp theo.
+Project hiện là **MVP chơi được qua terminal và Web UI v1**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo và vertical slice tiên duyên–tu luyện đã tạo thành loop nối tiếp tới Trúc Cơ. Nó chưa là game hoàn chỉnh; phần tiếp theo là content/event phong phú hơn, thế lực tu hành, kinh tế sau Trúc Cơ và hoàn thiện trải nghiệm mobile.
 
 ---
 
@@ -128,8 +144,9 @@ Project hiện là **MVP simulation core chơi được qua terminal**: gia tộ
 
 ### Runtime hiện tại
 
-- Runtime: Node.js.
+- Runtime: Node.js cho core/CLI và trình duyệt cho Web UI.
 - Ngôn ngữ: TypeScript.
+- Web UI: React 19 + Vite, simulation chạy trong Web Worker.
 - Test runner: Vitest.
 - TypeScript runner cho CLI source: `tsx`.
 - Package manager đang được dùng thực tế: **npm**.
@@ -149,6 +166,12 @@ npm run typecheck
 
 # Chạy test
 npm test
+
+# Chạy Web UI khi phát triển
+npm run web:dev
+
+# Build Web UI production
+npm run web:build
 
 # Chạy simulation batch
 npm run simulation:run -- --seed normal-001 --years 200
@@ -172,11 +195,15 @@ Kết quả cụ thể thay đổi theo seed.
 ```text
 .
 ├── apps/
-│   └── cli/
-│       └── src/index.ts              # CLI batch hiện tại
+│   ├── cli/
+│   │   └── src/index.ts              # CLI batch/interactive
+│   └── web/
+│       └── src/                      # React UI, worker và browser game client
 ├── packages/
 │   ├── domain-common/
 │   │   └── src/index.ts              # ID types và state/domain interfaces
+│   ├── game-read-model/
+│   │   └── src/index.ts              # Selector và payoff dùng chung cho UI
 │   └── simulation-core/
 │       └── src/
 │           ├── index.ts              # Game generator, RNG, simulation engine
@@ -352,15 +379,16 @@ Mỗi entry có tháng, title, description, character liên quan và importance 
 
 ### Test đang có
 
-1. **Determinism:** hai game cùng seed, chạy cùng command 1.200 tháng, phải ra state bằng nhau.
-2. **Save/load:** serialize state rồi load phải khôi phục state chính xác.
-3. **Command validation:** không cho advance 0 tháng.
+- 81 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo và read-model UI.
+- Có hồi quy cho guardian deficit, payoff tu sĩ Luyện Khí tầng 4, sức chứa Housing gồm chi tộc và việc xóa nghề phàm bị lưu thừa trên tu sĩ.
+- Có soak/benchmark dài hạn và hồi quy nén hàng trăm nghìn event.
 
 ### Đã xác minh gần nhất
 
 ```text
 npm run typecheck  → pass
-npm test           → 3/3 test pass
+npm test           → 81/81 test pass
+npm run web:build  → pass
 npm run simulation:run -- --seed normal-001 --years 200 → pass
 ```
 
@@ -375,8 +403,8 @@ Run `normal-001` gần nhất tuyệt tự sau 157 năm simulation (năm 158), v
 | Simulation unit | 1 tháng | Phù hợp plan, dễ tái tạo và debug. |
 | RNG | Seeded stateful RNG | Determinism và save/load đáng tin. |
 | Core | Thuần TypeScript | Không phụ thuộc UI/runtime bên ngoài. |
-| UI | Chưa làm | Ưu tiên kiểm chứng simulation trước. |
-| Persistence | JSON core + CLI file save/load | Lưu run trong `saves/`. |
+| UI | React + Vite desktop-first | Core chạy trong Web Worker; UI chỉ đọc selector và gửi command typed. |
+| Persistence | JSON core + CLI file save/load + browser autosave | CLI lưu trong `saves/`; Web UI dùng localStorage và import/export JSON. |
 | Package manager | npm tạm thời | Môi trường chưa có pnpm lúc setup. |
 | CLI | Batch + interactive | Có thể chơi và quản lý một run qua terminal. |
 
@@ -384,14 +412,14 @@ Run `normal-001` gần nhất tuyệt tự sau 157 năm simulation (năm 158), v
 
 ## 9. Các vấn đề / giới hạn cần nhớ
 
-1. **Đây là MVP simulation core, không phải game hoàn chỉnh.** Nó chưa có tuyến tin đồn/tìm tiên, combat hay UI đồ họa.
+1. **Đây là MVP có Web UI v1, không phải game hoàn chỉnh.** Nó đã có tuyến tiên duyên first-playable nhưng chưa có combat tu sĩ hay thế giới/faction tu hành đầy đủ.
 2. **Các quyết định hiện có tập trung vào gia tộc/võ đạo.** Chưa có event choice, faction, location hoặc thị trường động.
 3. **Hôn nhân/sinh con là prototype logic.** Chưa có pregnancy, chưa chống mọi trường hợp quan hệ phức tạp, và phối ngẫu được đưa ngay vào player family.
 4. **Tên có thể trùng.** Name pool ngắn, nên chronicle có thể có nhiều nhân vật cùng tên.
 5. **`dist/` chỉ là build artifact.** Không chỉnh trực tiếp và không commit.
 6. **`package-lock.json` và `pnpm-workspace.yaml` cùng tồn tại.** Chọn npm hoặc chuyển hẳn pnpm trước khi mở rộng project.
 7. **Save validation chưa dùng Zod.** Hiện validate cấu trúc tối thiểu và invariant; validation schema/migration đầy đủ là Phase 0/1 tiếp theo.
-8. **Không có autosave thực tế.** CLI có save/load thủ công nhưng chưa tự lưu định kỳ.
+8. **Autosave mới chỉ có trên Web UI.** CLI vẫn dùng save/load thủ công.
 9. **Không có health system.** Type `HealthCondition` tồn tại nhưng resolver chưa làm.
 
 ---
@@ -438,11 +466,13 @@ Thứ tự này giữ sát `plan.md` nhưng điều chỉnh để nhanh chóng c
 
 ### Bước E — Web UI
 
-- Tạo `apps/web` bằng React + Vite.
-- UI gọi đúng simulation core hiện có.
-- Dashboard, member view, activities, events, history và save/load.
+- Đã tạo `apps/web` bằng React + Vite.
+- Đã tách selector/payoff sang `packages/game-read-model`.
+- Đã chạy simulation trong Web Worker và có advance theo lô, tiến độ, hủy.
+- Đã có dashboard, nhân khẩu, kinh tế, võ đạo, tiên đạo, công trình, quyết sách/biên niên và save/load.
+- Cần tiếp: responsive mobile, cây gia phả trực quan, biểu đồ lịch sử và accessibility audit đầy đủ.
 
-**Kết quả:** game chơi được không cần terminal.
+**Kết quả:** hoàn thành UI v1 desktop-first, game chơi được không cần terminal.
 
 ### Bước F — Terminal UX trước Web UI
 

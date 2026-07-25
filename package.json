@@ -1,18 +1,28 @@
 {
   "name": "pham-gia-ky",
   "private": true,
-  "version": "0.10.0",
-  "packageManager": "pnpm@10.0.0",
+  "version": "0.12.0",
+  "packageManager": "npm@11.11.0",
   "scripts": {
     "build": "tsc -b",
+    "web:dev": "npm --prefix apps/web run dev",
+    "web:build": "npm --prefix apps/web run build",
+    "web:preview": "npm --prefix apps/web run preview",
     "test": "vitest run",
     "simulation:run": "tsx apps/cli/src/index.ts",
     "typecheck": "tsc -b --pretty false"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.3.4",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   }
 }

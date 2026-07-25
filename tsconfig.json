@@ -3,6 +3,8 @@
   "references": [
     { "path": "packages/domain-common" },
     { "path": "packages/simulation-core" },
-    { "path": "apps/cli" }
+    { "path": "packages/game-read-model" },
+    { "path": "apps/cli" },
+    { "path": "apps/web" }
   ]
 }

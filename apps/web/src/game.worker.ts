@@ -1,0 +1,65 @@
+/// <reference lib="webworker" />
+import type { DomainEvent, GameCommand, GameReport, GameState } from "../../../packages/domain-common/src/index.js";
+import { createGame, execute, loadSave, serializeSave } from "../../../packages/simulation-core/src/index.js";
+
+type WorkerRequest =
+  | { id: string; type: "CREATE"; seed: string }
+  | { id: string; type: "COMMAND"; command: GameCommand }
+  | { id: string; type: "LOAD"; json: string }
+  | { id: string; type: "SERIALIZE" }
+  | { id: string; type: "CANCEL" };
+
+type GamePayload = { state: GameState; reports: GameReport[]; events: DomainEvent[]; save: string };
+
+let state = createGame("normal-001");
+let cancelled = false;
+
+function post(id: string, payload: object): void {
+  self.postMessage({ id, ...payload });
+}
+
+async function runCommand(id: string, command: GameCommand): Promise<void> {
+  cancelled = false;
+  if (command.type !== "ADVANCE_TIME" || command.months <= 60) {
+    const result = execute(state, command);
+    if (!result.success) { post(id, { type: "ERROR", errors: result.errors }); return; }
+    state = result.state;
+    post(id, { type: "RESULT", state, reports: result.reports, events: result.emittedEvents.slice(-2_000), save: serializeSave(state) } satisfies { type: string } & GamePayload);
+    return;
+  }
+  let completed = 0; let reports: GameReport[] = []; const events: DomainEvent[] = [];
+  while (completed < command.months && !cancelled && !state.gameOver) {
+    const months = Math.min(60, command.months - completed);
+    const result = execute(state, { type: "ADVANCE_TIME", months });
+    if (!result.success) { post(id, { type: "ERROR", errors: result.errors }); return; }
+    state = result.state; completed += months; reports = result.reports;
+    events.push(...result.emittedEvents.slice(-500));
+    if (events.length > 2_000) events.splice(0, events.length - 2_000);
+    post(id, { type: "PROGRESS", completed, total: command.months });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  post(id, { type: "RESULT", state, reports, events, save: serializeSave(state), cancelled } satisfies { type: string } & GamePayload & { cancelled: boolean });
+}
+
+self.onmessage = async (message: MessageEvent<WorkerRequest>) => {
+  const request = message.data;
+  try {
+    if (request.type === "CANCEL") { cancelled = true; return; }
+    if (request.type === "CREATE") {
+      state = createGame(request.seed.trim() || "normal-001");
+      post(request.id, { type: "RESULT", state, reports: [], events: [], save: serializeSave(state) } satisfies { type: string } & GamePayload);
+      return;
+    }
+    if (request.type === "LOAD") {
+      state = loadSave(request.json);
+      post(request.id, { type: "RESULT", state, reports: [], events: [], save: serializeSave(state) } satisfies { type: string } & GamePayload);
+      return;
+    }
+    if (request.type === "SERIALIZE") { post(request.id, { type: "SERIALIZED", save: serializeSave(state) }); return; }
+    await runCommand(request.id, request.command);
+  } catch (error) {
+    post(request.id, { type: "ERROR", errors: [{ code: "WORKER_ERROR", message: error instanceof Error ? error.message : String(error) }] });
+  }
+};
+
+export {};

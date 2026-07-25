@@ -4,7 +4,7 @@ MVP simulation core for a generational cultivation-family management game.
 
 ## Current milestone
 
-This is the MVP for family management and martial progression, ready for the next vertical slice: rumors and the search for the immortal path.
+Version 0.12 adds UI v1 and the first playable immortal-path loop on top of the family-management and martial simulation: rumors, investigation, contact, spiritual aptitude, cultivation through Foundation Establishment, spirit-food economy, cultivator duties and immortal attention.
 
 ## Implemented household rules
 
@@ -25,18 +25,43 @@ This is the MVP for family management and martial progression, ready for the nex
 - Martial families can establish branches: Body Tempering raises marriage frequency and permits a second spouse; Bone Strengthening can marry Body Tempering partners; Strongman and above add further, increasingly rare spouse slots. Extra spouses require a housing suite, and every marriage must leave twelve months of weighted food plus a safe treasury. Children with a Bone Strengthening-or-higher parent receive a bounded health/martial-talent foundation, never a free realm.
 - `housing` is unbounded while other projects cap at five: capacity is `60 + 10×min(level,5) + 15×max(level-5,0)`; after level five it represents branch compounds and adds two family suites per level.
 - Players may build Housing without a cap. Full autonomy builds only up to a conservative cap that rises with Agriculture and Commerce expertise; births pause when the family has no free housing or less than twelve months of food, preventing unattended population runaway.
-- The strongest living clan member projects **Võ uy**: each martial tier grants all farming and practice +25%, and natural death risk -25%, capped at -75%. The ordinary mortality curve is deliberately gentler after age 55, so food security and cultivation both have time to matter.
-- Every five living Body Tempering-or-higher members form one **Lực sĩ hộ tộc** level (max 5): each level gives all farming +12%, all natural death risk -9%, and Housing cost -12%. A Body Tempering farmer has enough physical output to cover their doubled ration before these group benefits.
+- The strongest living clan member projects **Võ uy** with diminishing returns: Body Tempering / Bone Strengthening / Strongman / Hero grant farm +15% / +30% / +40% / +45% and natural death -10% / -20% / -30% / -40%; higher tiers add only +5% farm each and death reduction caps at -50%. Practice aura applies only below Hero, so elite breakthroughs rely on manuals and journeys rather than clan-wide snowball.
+- **Dẫn võ truyền mạch** replaces population-count buffs: a Bone Strengthening-or-higher mentor guides up to three clan members exactly two realms below them toward their next realm (five if the mentor is a Trainer). One / three / six active mentors grant guided pupils +20% / +35% / +50% body-and-martial training and -5% / -7.5% / -10% breakthrough requirements. No realm is granted for free.
 - **Gia vận an định** activates automatically when food lasts twelve months, housing has healthy slack, and servants are paid: descendants below 20 learn, work, and practice 20% faster; twenty-four months of food raises this to 40%. Each Lực sĩ level adds a further 5% youth growth. At sixteen, Education level 5/10 grants a bounded +2/+5 foundation in the chosen path, while the martial lineage adds up to three martial points without granting a realm.
 - A Body Tempering / Bone Strengthening / Strongman-or-higher teacher teaches both subjects at 2× / 4× / 8×, capped at 8×. Clan adults with 300 contribution points may keep one job while studying at 60%; 1,000 points gives full speed. They pay one personal contribution point per month, may keep only one class, and cannot teach while studying.
 - Martial bloodlines start with Body Tempering parents: their children receive Health +5 and Talent +1 at birth, train naturally from age ten, and reach the Body Tempering threshold at sixteen. Bone Strengthening and Strongman-or-higher parents raise this to `+12/+3` and `+20/+5`, with earlier/faster upbringing; they provide thresholds and training, never a free realm.
 - Under full martial autonomy, surplus treasury becomes a self-funding **Võ khố**. At surplus 300 / 1,000 / 3,000 it reinvests 2% / 4% / 6% of the surplus each month for body training ×1.5/×2/×3, practice ×1.5/×2/×2.5, faster retreats, and 22/14/7-day martial-art searches with progressively better odds and more concurrent scouts.
 - **Tộc học viện** invests 3% of surplus treasury each month under Full Autonomy into a chosen branch: Nông chính improves food, Dưỡng sinh improves youth growth and survival, and Võ học improves martial institutions. Its three tracks persist in saves.
 - Four specialist occupations turn spare adult capacity into permanent traditions: Scholar accelerates research, Physician improves survival and youth health, Trainer strengthens martial institutions, and Artisan makes infrastructure cheaper. Full Autonomy fills food needs first, then assigns bounded specialist quotas.
+- Trainers now monetize martial power through a Martial Hall: instruction, household protection and escort commissions create monthly money, but total revenue is capped by local demand from reputation, caravans, branch estates and hall level. Jianghu expeditions remain the higher-risk burst-income route.
+- Once the strongest living **clan member** reaches Bone Strengthening, `hire-martial body_tempering` can recruit a Body Tempering retainer. The same one-realm-below rule repeats upward. Signing fees, rank-scaled monthly wages, weighted food and housing all apply; hired outsiders never raise their own recruitment ceiling.
 - Martial descendants keep a small bloodline blessing; a separate capped probability can grant a **foundation** one realm below their strongest parent. It raises their childhood targets but never grants a martial rank for free.
 - At Hero (Hào Kiệt) and above, wealthy Full Martial autonomy can spend 12% / 16% / 20% of surplus on a single **Cầu đạo ngoại vực** journey. Intelligence, Luck, institutions and spend determine whether pilgrimage, expedition or rivalry yields insight, better training, or a bounded breakthrough-requirement discount.
 - Wealthy martial clans also enter a 180-day **Võ hội** every five years for prestige and bounded martial insight. Large autonomous clans establish up to five **chi tộc**: each costs 12% of surplus and contribution, then permanently adds 30 housing and 8% farm output.
 - Full autonomy also runs low-risk 90-day **Hành tẩu giang hồ**: high morality suppresses bandits, prosperity escorts trade, otherwise the clan contends for local influence. A five-year **Đại yến tế tổ** spends surplus on prestige, marriage opportunity and two years of youth blessing.
+- After year ten, trade, scholarship, jianghu activity or exceptional virtue can expose seeded immortal rumors. Each rumor has hidden truth, reliability, freshness and an expiration window. Investigation uses a chosen member, approach, time and up to 100 money; scams can be disproved while real leads progress into verified opportunities.
+- A successful immortal contact unlocks qualitative spiritual-root tests, an initiation method, favor and a finite starter reserve of spirit food. Aptitude is deterministic per seed and character, remains hidden until tested, and cultivator parents add only a small capped lineage chance.
+- Confirmed candidates can remain resident clan cultivators or enter a sect. A faint aptitude needs the larger cost and favor of forced sect initiation. Cultivation runs through Awakening, Qi Sensing, Qi Refining layers 1–9 and Foundation Establishment. Breakthroughs consume spirit food, take real time and may cause long dao injuries; Foundation Establishment requires a level-three spirit field or strong sect support.
+- Every cultivator has one duty: cultivate, guard, teach, tend the spirit field, serve a sect or conceal the clan. Duties are mutually exclusive. Guarding and teaching can earn market-limited fees, while sect service pays money, spirit food and favor but progresses more slowly, raises visibility and carries a small mission-injury risk. Resident teaching capacity limits additional initiates, sect disciples cannot act as resident guardians, and cultivators are excluded from ordinary steward work assignments.
+- Spirit fields cost ordinary treasury and clan contribution but produce scarce spirit food. Cultivators consume more at higher realms; shortages halt progress, reduce stability and eventually cause dao injury. Public growth raises immortal visibility, which creates pressure and resource loss unless an assigned resident guardian can deter it.
+- Immortal rolls use a dedicated saved RNG stream, so investigating or breaking through does not perturb unrelated birth, death, marriage or martial rolls.
+
+## Tiên duyên và tu luyện
+
+Trong CLI, dùng:
+
+```text
+immortal
+investigate <tin-id> <người-id> <inquire|purchase|track|decode> <0-100>
+contact-immortal <tin-id> <đại-diện-id> <respectful|gift|service>
+test-root <người-id>
+cultivate <người-id> <clan|sect>
+cultivation-duty <người-id> <cultivate|guard|teach|spirit_farming|sect_service|conceal>
+cultivation-breakthrough <người-id>
+build-spirit-field
+```
+
+`immortal` hiển thị tin đang có, hạn cơ hội, kết quả thử linh căn, người tu luyện, tiến độ, đạo thương, favor, visibility và cấp linh điền. Ở Toàn quyền, quản gia tự chạy toàn bộ tuyến: giữ tối đa hai cuộc điều tra, chọn cách tiếp xúc, thử linh căn, chọn khai linh tại gia/tông môn, xây linh điền, điều phối nhiệm vụ, giữ dự trữ linh thực, phá cảnh và chuyển người sang trấn thủ/che giấu khi visibility tăng. Mọi lựa chọn đều ghi lý do trong `decisions`; lệnh tay vẫn có hiệu lực tức thời.
 
 ## Run
 
@@ -45,6 +70,15 @@ npm install
 npm test
 npm simulation:run --seed normal-001 --years 200
 ```
+
+UI web v1:
+
+```bash
+npm run web:dev
+npm run web:build
+```
+
+Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. Nó có dashboard, bảng nhân khẩu virtualized, kinh tế/hợp đồng, võ đạo, tiên đạo với guardian deficit và payoff từng duty, công trình/nghiên cứu, quyết sách/biên niên, autosave trình duyệt cùng import/export save JSON v12.
 
 Để thử luật chơi trực tiếp trong terminal:
 
@@ -71,6 +105,8 @@ Có ba mức ủy quyền:
 Ở Thủ công/Hỗ trợ, đặt đường lối bằng `strategy survival|prosperity|education|martial`. Ở Toàn quyền, lệnh này bị khóa vì tộc trưởng tự quyết theo kho, trẻ cần học, ngân quỹ và nền tảng võ đạo. Đường lối tương ứng tăng 10% hiệu suất farm / trade / dạy học / thực hành võ; năng lực lãnh đạo của tộc trưởng tăng thêm 5% mỗi 20 Trí tuệ. Gõ `decisions` để xem nhật ký các quyết định lớn của tộc trưởng và quản gia, không phải bảng chọn hướng.
 
 Người hầu được tuyển bằng `hire <1-10>`: giá càng cao thì người trưởng thành được tuyển càng có kinh nghiệm và chỉ số tốt, lương là 1 tiền/tháng. Nợ hai tháng lương thì họ tự rời đi. Toàn quyền thuê tối đa từng người sau mỗi sáu tháng, tuân theo sức chứa nhà ở, tỷ lệ người hầu và quỹ đủ cho giá tuyển, khẩu phần cùng một năm lương. Sau 30 năm, người hầu có thể xin vào làm tộc nhân; dùng `requests`, `accept-servant <id>` hoặc `reject-servant <id>` để xử lý. Nếu chờ qua một tháng và quản gia tự động đang bật, quản gia sẽ nhận họ vào tộc.
+
+Võ khách dùng `hire-martial <rank>`. Trần thuê dựa trên tộc nhân còn sống mạnh nhất và luôn thấp hơn ít nhất một cảnh: Cường Cốt thuê tối đa Luyện Thân, Tráng Sĩ thuê tối đa Cường Cốt, rồi lặp tương tự. Phí ký/lương tăng mạnh theo cảnh giới; lệnh chỉ thành công nếu sau khi thuê vẫn đủ sáu tháng tiền ăn và một năm lương. Toàn quyền Võ bị/Thương nghiệp tự thuê chậm hơn (cooldown 24 tháng), giữ hai năm lương và bị giới hạn theo cấp Võ đường.
 
 ## Công đức và đầu tư
 

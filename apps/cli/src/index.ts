@@ -2,7 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation } from "../../../packages/domain-common/src/index.js";
+import { characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation, type IntelId, type CultivationDuty, type InvestigationApproach, type MartialRank } from "../../../packages/domain-common/src/index.js";
 import { createGame, execute, loadSave, serializeSave } from "../../../packages/simulation-core/src/index.js";
 import { renderFamilyTree } from "./genealogy.js";
 
@@ -19,17 +19,35 @@ const RANKS = [
 const RANK_ART_REQUIREMENTS: Record<string, readonly ["easy" | "medium" | "hard" | "brutal", "novice" | "knowledgeable" | "proficient" | "expert"]> = { body_tempering: ["easy", "novice"], bone_strengthening: ["easy", "knowledgeable"], strongman: ["easy", "proficient"], hero: ["easy", "expert"], national_champion: ["medium", "expert"], grandmaster: ["hard", "proficient"], great_grandmaster: ["hard", "expert"], martial_saint: ["brutal", "expert"] };
 const ART_STAGE_ORDER = ["untrained", "novice", "knowledgeable", "proficient", "expert"];
 function rankName(rank: string): string { return RANKS.find(item => item[0] === rank)?.[1] ?? rank; }
+function cultivationName(person: CharacterState): string {
+  if (!person.cultivation) return "—";
+  return person.cultivation.realm === "awakening" ? "Khai linh" : person.cultivation.realm === "qi_sensing" ? "Dẫn Khí" : person.cultivation.realm === "foundation_establishment" ? "Trúc Cơ" : `Luyện Khí ${person.cultivation.layer}`;
+}
+function aptitudeName(value: CharacterState["spiritualAptitude"]): string {
+  return ({ none: "không có", faint: "mơ hồ", low: "hạ phẩm", medium: "trung phẩm", high: "thượng phẩm" } as const)[value];
+}
 function nextRank(person: ReturnType<typeof people>[number]) { const index = RANKS.findIndex(item => item[0] === person.martialRank); return RANKS[index + 1]; }
 function nameOf(state: GameState, id: CharacterId): string {
   const person = state.characters[id];
   return person ? `${person.identity.familyName} ${person.identity.firstName}` : String(id);
 }
 const FOOD_RANK_ORDER = ["ordinary", "body_tempering", "bone_strengthening", "strongman", "hero", "national_champion", "grandmaster", "great_grandmaster", "martial_saint", "human_immortal"];
-function bodyCorps(state: GameState): { members: number; level: number } { const members = people(state).filter(person => FOOD_RANK_ORDER.indexOf(person.martialRank) >= 1).length; return { members, level: Math.min(5, Math.floor(members / 5)) }; }
+function martialMentorship(state: GameState): { mentors: number; trainees: number; capacity: number; bonus: number; discount: number } {
+  const martialTier = (person: CharacterState) => FOOD_RANK_ORDER.indexOf(person.martialRank);
+  const mentors = people(state).filter(person => person.householdRole === "clan_member" && martialTier(person) >= 2);
+  const trainees = new Set<string>(); let activeMentors = 0; let capacity = 0;
+  for (const mentor of [...mentors].sort((a, b) => martialTier(b) - martialTier(a))) {
+    const slots = mentor.occupation === "trainer" ? 5 : 3; const targetTier = martialTier(mentor) - 2;
+    const pupils = people(state).filter(person => person.householdRole === "clan_member" && martialTier(person) === targetTier && !trainees.has(String(person.id))).sort((a, b) => b.attributes.martialTalent + b.attributes.health + b.skills.martialArts - a.attributes.martialTalent - a.attributes.health - a.skills.martialArts).slice(0, slots);
+    if (!pupils.length) continue;
+    activeMentors += 1; capacity += slots; for (const pupil of pupils) trainees.add(String(pupil.id));
+  }
+  return { mentors: activeMentors, trainees: trainees.size, capacity, bonus: activeMentors >= 6 ? 50 : activeMentors >= 3 ? 35 : activeMentors ? 20 : 0, discount: activeMentors >= 6 ? 10 : activeMentors >= 3 ? 7.5 : activeMentors ? 5 : 0 };
+}
 function monthlyFoodDemand(state: GameState): number {
   return people(state).reduce((sum, person) => sum + (2 ** Math.max(0, FOOD_RANK_ORDER.indexOf(person.martialRank))), 0);
 }
-function housingCapacity(state: GameState): number { const level = state.families[state.playerFamilyId].projects.housing; return 60 + 10 * Math.min(level, 5) + 15 * Math.max(0, level - 5); }
+function housingCapacity(state: GameState): number { const family = state.families[state.playerFamilyId]; const level = family.projects.housing; return 60 + 10 * Math.min(level, 5) + 15 * Math.max(0, level - 5) + family.branchEstates * 30; }
 function familySuiteCapacity(state: GameState): number { const level = state.families[state.playerFamilyId].projects.housing; return level <= 5 ? level : 5 + (level - 5) * 2; }
 function familySuiteUsage(state: GameState): number { return state.marriages.filter(marriage => !marriage.endedAtMonth && marriage.requiresFamilySuite).length; }
 function foodMonths(state: GameState, amount: number): string {
@@ -45,8 +63,8 @@ function giaVanBonus(state: GameState): number {
 }
 function martialTreasuryLevel(state: GameState): number {
   const family = state.families[state.playerFamilyId]; if (family.governanceMode !== "full_autonomy" || family.activeStrategy !== "martial") return 0;
-  const servants = people(state).filter(person => person.householdRole === "servant").length;
-  const surplus = family.treasury - (monthlyFoodDemand(state) * 18 + servants * 12 + 20);
+  const annualWages = people(state).filter(person => person.householdRole === "servant").reduce((sum, person) => sum + (person.servantEmployment?.monthlyWage ?? 1) * 12, 0);
+  const surplus = family.treasury - (monthlyFoodDemand(state) * 18 + annualWages + 20);
   return surplus >= 3000 ? 3 : surplus >= 1000 ? 2 : surplus >= 300 ? 1 : 0;
 }
 function governanceName(mode: GameState["families"][GameState["playerFamilyId"]]["governanceMode"]): string {
@@ -63,16 +81,17 @@ function printStatus(state: GameState): void {
   console.log(`Quản trị: ${governanceName(family.governanceMode)} · Đường lối: ${strategyName(family.activeStrategy)}${family.stewardId ? ` · Quản gia: ${nameOf(state, family.stewardId)}${family.coStewardId ? ` · Đồng quản gia: ${nameOf(state, family.coStewardId)}` : ""}` : ""}`);
   const rankPower = ["ordinary", "body_tempering", "bone_strengthening", "strongman", "hero", "national_champion", "grandmaster", "great_grandmaster", "martial_saint"];
   const pillar = people(state).sort((a, b) => rankPower.indexOf(b.martialRank) - rankPower.indexOf(a.martialRank) || b.skills.martialArts - a.skills.martialArts)[0];
-  if (pillar && pillar.martialRank !== "ordinary") { const tier = rankPower.indexOf(pillar.martialRank); const deathReduction = Math.min(75, tier * 25); console.log(`Võ uy: ${rankName(pillar.martialRank)} — ${nameOf(state, pillar.id)} · Farm +${tier * 25}% · Tử vong tự nhiên -${deathReduction}% · Luyện võ +${tier * 25}%`); }
+  if (pillar && pillar.martialRank !== "ordinary") { const tier = rankPower.indexOf(pillar.martialRank); const farmBonus = [0, 5, 10, 13, 15, 17, 18, 20, 22, 23][Math.max(0, Math.min(9, tier))]!; const deathReduction = [0, 3, 7, 10, 13, 15, 17, 17, 17, 17][Math.max(0, Math.min(9, tier))]!; console.log(`Võ uy: ${rankName(pillar.martialRank)} — ${nameOf(state, pillar.id)} · Farm +${farmBonus}% · Tử vong tự nhiên -${deathReduction}% · Luyện võ người dưới Hào Kiệt +${farmBonus}%`); }
   console.log(`Kho lương thực: ${number(family.food)} khẩu phần (${foodMonths(state, family.food)} tháng; nhu cầu ${demand}/tháng, mục tiêu ${reserve}).${family.spiritFood > 0 ? ` Linh thực: ${number(family.spiritFood)}.` : ""}`);
   console.log(`Nhà ở: cấp ${family.projects.housing} · sức chứa ${people(state).length}/${housingCapacity(state)} · gia thất ${familySuiteUsage(state)}/${familySuiteCapacity(state)}.`);
   if (family.branchEstates) console.log(`Chi tộc: ${family.branchEstates}/5 · Housing +${family.branchEstates * 30} · Farm +${family.branchEstates * 8}%.`);
-  const corps = bodyCorps(state); if (corps.members) console.log(`Lực sĩ hộ tộc: ${corps.members} người · cấp ${corps.level}/5 · Farm +${corps.level * 12}% · Tử vong toàn tộc -${corps.level * 9}% · Housing -${corps.level * 12}%.`);
-  const giaVan = giaVanBonus(state); if (giaVan) console.log(`Gia vận an định: food đủ, nhà còn chỗ, không nợ lương · hậu bối dưới 20 tuổi học/làm/luyện +${giaVan}%${corps.level ? ` và dưỡng mạch Lực sĩ +${corps.level * 5}%` : ""}.`);
+  const mentorship = martialMentorship(state); if (mentorship.mentors) console.log(`Dẫn võ truyền mạch: ${mentorship.mentors} cường giả · ${mentorship.trainees}/${mentorship.capacity} suất kèm · luyện Sức/Võ +${mentorship.bonus}% · phá cảnh -${mentorship.discount}%.`);
+  const giaVan = giaVanBonus(state); if (giaVan) console.log(`Gia vận an định: food đủ, nhà còn chỗ, không nợ lương · hậu bối dưới 20 tuổi học/làm/luyện +${giaVan}%.`);
   const martialTreasury = martialTreasuryLevel(state); if (martialTreasury) console.log(`Võ khố: cấp ${martialTreasury}/3 · luyện thân ×${[1, 1.5, 2, 3][martialTreasury]} · luyện võ ×${1 + martialTreasury * .5} · tìm võ ${[30, 22, 14, 7][martialTreasury]} ngày.`);
   if (family.martialTournament) console.log(`Võ hội: đang diễn ra · còn ${family.martialTournament.remainingDays} ngày · ${family.martialTournament.participantIds.length} võ giả tham dự.`);
   if (family.jianghuExpedition) console.log(`Hành tẩu giang hồ: ${family.jianghuExpedition.kind === "suppress_bandits" ? "trừ phỉ" : family.jianghuExpedition.kind === "escort" ? "hộ tống" : "tranh bá"} · còn ${family.jianghuExpedition.remainingDays} ngày.`);
   if (family.ceremonyUntilMonth !== undefined && state.clock.totalMonths <= family.ceremonyUntilMonth) console.log(`Đại yến tế tổ: phúc khí còn hiệu lực ${family.ceremonyUntilMonth - state.clock.totalMonths} tháng.`);
+  if (family.immortalPath.unlocked) console.log(`Tiên lộ: ${family.immortalPath.contactName ?? "đã kết duyên"} · favor ${number(family.immortalPath.favor)} · chú ý ${number(family.immortalPath.visibility)}/100 · linh điền ${family.immortalPath.spiritFieldLevel}/5 · ${people(state).filter(person => person.cultivation).length} tu sĩ.`);
   console.log(`Truyền thừa: Nông học cấp ${family.expertise.agriculture.level} · Thương đạo cấp ${family.expertise.commerce.level} · Gia học cấp ${family.expertise.education.level} · Võ mạch ${rankName(family.lineage.highestMartialRank)}.`);
   console.log(`Dạy học: ${state.teachingAssignments.length} | Việc cần xử lý: ${tasks(state).length}.`);
 }
@@ -81,7 +100,7 @@ function occupationName(occupation: Occupation | undefined): string { const name
 function memberNote(state: GameState, person: CharacterState): string {
   const family = state.families[state.playerFamilyId]; const tags: string[] = [];
   if (person.id === family.leaderId) tags.push("Tộc trưởng"); if (person.id === family.coLeaderId) tags.push("Đồng chủ"); if (person.id === family.stewardId) tags.push("Quản gia");
-  if (person.martialRetreat) tags.push("Bế quan"); else if (person.martialJourney) tags.push("Cầu đạo"); else if (person.householdRole === "servant") tags.push("Người hầu");
+  if (person.cultivation?.breakthrough) tags.push("Phá cảnh tiên đạo"); else if (person.cultivation) tags.push(`${cultivationName(person)} · ${person.cultivation.duty}`); else if (person.martialRetreat) tags.push("Bế quan"); else if (person.martialJourney) tags.push("Cầu đạo"); else if (person.servantEmployment?.contractKind === "martial_retainer") tags.push(`Võ khách · lương ${person.servantEmployment.monthlyWage}`); else if (person.householdRole === "servant") tags.push("Người hầu");
   return tags.join(" · ") || "—";
 }
 function printMemberTable(state: GameState, includeDead = false): void {
@@ -106,6 +125,31 @@ function printMembers(state: GameState): void { printMemberTable(state); }
 function printHistory(state: GameState): void {
   console.log("\nBiên niên sử gần đây:");
   for (const entry of state.history.slice(-15)) console.log(`- Năm ${Math.floor(entry.month / 12) + 1}: ${entry.description}`);
+}
+function printImmortalPath(state: GameState): void {
+  const family = state.families[state.playerFamilyId]; const path = family.immortalPath;
+  console.log("\nTIÊN DUYÊN");
+  console.log(`Trạng thái: ${path.unlocked ? `đã kết duyên với ${path.contactName ?? "giới tu hành"}` : "chưa bước vào tiên lộ"} · Linh thực ${number(family.spiritFood)} · Favor ${number(path.favor)} · Chú ý ${number(path.visibility)}/100 · Linh điền ${path.spiritFieldLevel}/5.`);
+  console.log("\nTin tức:");
+  const intels = Object.values(state.immortalIntels);
+  if (!intels.length) console.log("- Chưa có tin đồn tiên nhân.");
+  for (const intel of intels.slice(-20)) {
+    const reliability = intel.reliability < .2 ? "vô căn cứ" : intel.reliability < .4 ? "mơ hồ" : intel.reliability < .6 ? "có dấu hiệu" : intel.reliability < .8 ? "khá đáng tin" : "rất đáng tin";
+    const active = state.immortalInvestigations.find(item => item.intelId === intel.id);
+    console.log(`- ${intel.id}: ${intel.title} · ${intel.status} · ${reliability} · chi tiết ${intel.detailLevel}/4 · còn ${Math.max(0, intel.expiresAtMonth - state.clock.totalMonths)} tháng${active ? ` · đang điều tra, còn ${active.remainingDays} ngày` : ""}`);
+  }
+  if (path.aptitudeTestingUnlocked) {
+    const tested = people(state).filter(person => person.spiritualAptitudeRevealed);
+    console.log(`\nThử linh căn: ${tested.length}/${people(state).length} người đã thử.`);
+    for (const person of tested) console.log(`- ${person.id}: ${nameOf(state, person.id)} · ${aptitudeName(person.spiritualAptitude)}.`);
+  }
+  console.log("\nNgười tu luyện:");
+  const cultivators = people(state).filter(person => person.cultivation);
+  if (!cultivators.length) console.log("- Chưa có.");
+  for (const person of cultivators) {
+    const cultivation = person.cultivation!;
+    console.log(`- ${person.id}: ${nameOf(state, person.id)} · ${cultivationName(person)} · ${cultivation.affiliation === "sect" ? "tông môn" : "tại gia"} · ${cultivation.duty} · tiến độ ${number(cultivation.progress)} · ổn định ${number(cultivation.stability)}${cultivation.daoInjuryMonths ? ` · đạo thương ${cultivation.daoInjuryMonths} tháng` : ""}${cultivation.breakthrough ? ` · phá cảnh còn ${cultivation.breakthrough.remainingDays} ngày` : ""}`);
+  }
 }
 let latestReports: GameReport[] = [];
 function printGameReports(reports: GameReport[]): void {
@@ -141,11 +185,13 @@ function tasks(state: GameState): string[] {
     const hasArt = requirement && Object.values(person.martialArtProgress).some(progress => state.martialArts[progress.artId]?.difficulty === requirement[0] && ART_STAGE_ORDER.indexOf(progress.stage) >= ART_STAGE_ORDER.indexOf(requirement[1]));
     if (!person.martialRetreat && next && person.skills.martialArts >= next[2] && person.attributes.health >= next[3] && hasArt) result.push(`${nameOf(state, person.id)} có thể đột phá ${next[1]}: breakthrough ${person.id}`);
   }
+  for (const intel of Object.values(state.immortalIntels)) if (intel.status === "rumor" || intel.status === "lead") result.push(`Tin tiên cần điều tra: investigate ${intel.id} <người> <inquire|purchase|track|decode> <0-100>`);
+  for (const intel of Object.values(state.immortalIntels)) if (intel.status === "verified") result.push(`Cơ hội tiên duyên đã xác thực: contact-immortal ${intel.id} <đại-diện> <respectful|gift|service>`);
   if (Number(foodMonths(state, family.food)) < 6) result.push("Kho lương thực dưới báo động 6 tháng.");
   return result;
 }
 function printTasks(state: GameState): void { const items = tasks(state); console.log("\nViệc cần xử lý:"); if (!items.length) console.log("- Không có việc khẩn."); else for (const item of items) console.log(`- ${item}`); }
-function printEconomy(state: GameState): void { const f = state.families[state.playerFamilyId]; console.log(`\nKinh tế\nTiền: ${number(f.treasury)} | Công đức gia tộc: ${number(f.contributionTreasury)}\nLương thực: ${number(f.food)} (${foodMonths(state, f.food)} tháng; dùng ${monthlyFoodDemand(state)}/tháng) | Linh thực: ${number(f.spiritFood)}\nNgười hầu: ${people(state).filter(p => p.householdRole === "servant").length} (lương tối thiểu/tháng: ${people(state).filter(p => p.householdRole === "servant").length})`); }
+function printEconomy(state: GameState): void { const f = state.families[state.playerFamilyId]; const servants = people(state).filter(p => p.householdRole === "servant"); const wages = servants.reduce((sum, person) => sum + (person.servantEmployment?.monthlyWage ?? 1), 0); const retainers = servants.filter(person => person.servantEmployment?.contractKind === "martial_retainer").length; console.log(`\nKinh tế\nTiền: ${number(f.treasury)} | Công đức gia tộc: ${number(f.contributionTreasury)}\nLương thực: ${number(f.food)} (${foodMonths(state, f.food)} tháng; dùng ${monthlyFoodDemand(state)}/tháng) | Linh thực: ${number(f.spiritFood)}\nNhân sự thuê: ${servants.length} (${retainers} võ khách) · tổng lương ${number(wages)}/tháng`); }
 function printProjects(state: GameState): void { const f = state.families[state.playerFamilyId]; const names: Record<string, string> = { training_ground: "Võ trường", martial_hall: "Võ đường" }; console.log("\nCông trình gia tộc:"); for (const [id, level] of Object.entries(f.projects)) console.log(`- ${names[id] ?? id}: cấp ${level}${id === "housing" ? ` (không giới hạn · ${housingCapacity(state)} chỗ, ${familySuiteCapacity(state)} gia thất)` : id === "martial_hall" ? "/3" : "/5"}`); }
 function printResearch(state: GameState): void { const research = state.families[state.playerFamilyId].research; const names = { agriculture: "Nông chính", wellness: "Dưỡng sinh", martial: "Võ học" }; console.log("\nTộc học viện:"); for (const id of ["agriculture", "wellness", "martial"] as const) { const track = research.tracks[id]; console.log(`- ${names[id]}: cấp ${track.level}/5 · ${track.level >= 5 ? "đã hoàn thành" : `${number(track.xp)}/${Math.round(200 * ((track.level + 1) ** 1.5))} XP`} · tổng ${number(track.totalXp)}.`); } console.log(`- Trọng tâm: ${research.active ? names[research.active] : "chưa đặt"}.`); }
 function printTraditions(state: GameState): void { const tracks = state.families[state.playerFamilyId].vocationalTraditions; const names = { scholarship: "Gia học", wellness: "Dưỡng sinh", martial_instruction: "Võ sư", craftsmanship: "Công nghệ" }; console.log("\nTruyền thừa nghề:"); for (const id of ["scholarship", "wellness", "martial_instruction", "craftsmanship"] as const) { const track = tracks[id]; console.log(`- ${names[id]}: cấp ${track.level}/5 · ${track.level >= 5 ? "đã hoàn thành" : `${number(track.xp)}/${Math.round(200 * ((track.level + 1) ** 1.5))} XP`} · tổng ${number(track.totalXp)}.`); } }
@@ -182,10 +228,22 @@ Lệnh:
   steward <on|off>                        Alias cũ: on = Hỗ trợ, off = Thủ công
   unassign <id>                           Bỏ chức danh
   hire <1-10>                             Tuyển người hầu; giá cao có Trí/Sức ban đầu cao hơn
+  hire-martial <cảnh-giới>               Thuê võ khách thấp hơn đỉnh tộc nhân ít nhất một cảnh
+                                          body_tempering|bone_strengthening|strongman|hero|national_champion|grandmaster|great_grandmaster|martial_saint
   requests                                Xem đơn xin nhập tộc của người hầu đủ 30 năm
   accept-servant <id>                     Nhận người hầu đang xin vào làm tộc nhân
   reject-servant <id>                     Từ chối đơn xin nhập tộc
   martial-arts                            Xem võ học gia tộc đang có
+  immortal                                Xem tin tiên, liên hệ, linh điền và người tu luyện
+  investigate <tin> <người> <cách> <0-100>
+                                          Điều tra tin; cách: inquire|purchase|track|decode
+  contact-immortal <tin> <đại-diện> <cách>
+                                          Tiếp xúc cơ hội đã xác thực; cách: respectful|gift|service
+  test-root <id>                          Dùng 1 linh thực kiểm tra tư chất
+  cultivate <id> <clan|sect>             Dùng 12 linh thực để bắt đầu khai linh
+  cultivation-duty <id> <nhiệm-vụ>       cultivate|guard|teach|spirit_farming|sect_service|conceal
+  cultivation-breakthrough <id>           Bắt đầu phá cảnh tiên đạo khi đủ tiến độ
+  build-spirit-field                      Xây/nâng linh điền (tối đa cấp 5)
   economy | work | contribution | expertise | tasks | decisions
                                           Màn kinh tế, phân công, cống hiến, truyền thừa, việc cần làm, nhật ký bot
   projects                               Xem công trình gia tộc
@@ -219,7 +277,10 @@ function describeEvent(state: GameState, item: { type: string; payload: Record<s
   if (item.type === "FARM_HARVESTED") return `${name(item.payload.characterId)} làm ra ${item.payload.food} khẩu phần.`;
   if (item.type === "FOOD_SOLD") return `${name(item.payload.characterId)} bán ${item.payload.amount} khẩu phần, thu ${item.payload.revenue} tiền.`;
   if (item.type === "SERVANT_HIRED") return `Đã tuyển ${name(item.payload.characterId)} giá ${item.payload.price}, Trí ${item.payload.intelligence}, Sức ${item.payload.health}.`;
-  if (item.type === "SERVANT_WAGE_PAID") return `Trả 1 tiền lương cho ${name(item.payload.characterId)}.`;
+  if (item.type === "MARTIAL_RETAINER_HIRED") return `Đã ký hợp đồng với ${name(item.payload.characterId)} (${rankName(String(item.payload.rank))}), phí ${item.payload.signingCost}, lương ${item.payload.monthlyWage}/tháng.`;
+  if (item.type === "SERVANT_WAGE_PAID") return `Trả ${item.payload.amount} tiền lương cho ${name(item.payload.characterId)}.`;
+  if (item.type === "MARTIAL_SERVICE_REVENUE") return `Võ đường thu ${item.payload.revenue} tiền từ huấn luyện, hộ viện và bảo tiêu.`;
+  if (item.type === "CULTIVATION_SERVICE_REVENUE") return `${name(item.payload.characterId)} làm tiên vụ ${item.payload.duty}, mang về ${item.payload.revenue} tiền.`;
   if (item.type === "SERVANT_WAGE_UNPAID") return `Chưa trả lương ${name(item.payload.characterId)} (${item.payload.months}/2 tháng nợ).`;
   if (item.type === "SERVANT_LEFT_UNPAID") return `${name(item.payload.characterId)} rời đi vì bị nợ lương 2 tháng.`;
   if (item.type === "SERVANT_CITIZENSHIP_REQUESTED") return `${name(item.payload.characterId)} xin nhập tộc sau 30 năm phục vụ.`;
@@ -237,6 +298,20 @@ function describeEvent(state: GameState, item: { type: string; payload: Record<s
   if (item.type === "EXAM_PREPARATION_PROGRESS") return `${name(item.payload.studentId)} ôn mốc ${item.payload.attribute} (${item.payload.months}/3 tháng).`;
   if (item.type === "MARTIAL_ART_STAGE_ADVANCED") return `${name(item.payload.characterId)} đạt ${item.payload.stage} trong võ học ${item.payload.martialArtId}.`;
   if (item.type === "MARTIAL_ARTS_INCREASED") return `${name(item.payload.characterId)} tăng Võ thuật lên ${item.payload.newValue}.`;
+  if (item.type === "IMMORTAL_INVESTIGATION_STARTED") return `${name(item.payload.investigatorId)} bắt đầu điều tra ${item.payload.intelId}, dự kiến ${item.payload.days} ngày.`;
+  if (item.type === "IMMORTAL_RUMOR_DISCOVERED") return `Phát hiện tin tiên: ${item.payload.title} (${item.payload.intelId}).`;
+  if (item.type === "IMMORTAL_INTEL_ADVANCED") return `${name(item.payload.investigatorId)} nâng manh mối ${item.payload.intelId} lên chi tiết ${item.payload.detailLevel}/4.`;
+  if (item.type === "IMMORTAL_OPPORTUNITY_VERIFIED") return `Đã xác thực cơ hội tiên duyên ${item.payload.intelId}.`;
+  if (item.type === "IMMORTAL_RUMOR_DISPROVED") return `${name(item.payload.investigatorId)} chứng minh ${item.payload.intelId} là tin giả.`;
+  if (item.type === "IMMORTAL_INVESTIGATION_FAILED") return `${name(item.payload.investigatorId)} chưa tìm được chứng cứ mới cho ${item.payload.intelId}.`;
+  if (item.type === "IMMORTAL_PATH_UNLOCKED") return `Phạm gia kết duyên với ${item.payload.contactName}, nhận pháp thử linh căn và ${item.payload.spiritFood} linh thực trong kho.`;
+  if (item.type === "IMMORTAL_CONTACT_FAILED") return `Lần tiếp xúc tiên duyên chưa thành; manh mối cần được củng cố lại.`;
+  if (item.type === "SPIRITUAL_APTITUDE_REVEALED") return `${name(item.payload.characterId)} có tư chất ${aptitudeName(String(item.payload.aptitude) as CharacterState["spiritualAptitude"])}.`;
+  if (item.type === "CULTIVATION_STARTED") return `${name(item.payload.characterId)} bắt đầu khai linh theo đường ${item.payload.affiliation}.`;
+  if (item.type === "CULTIVATION_BREAKTHROUGH_STARTED") return `${name(item.payload.characterId)} bế quan phá ${item.payload.targetRealm}${item.payload.targetLayer ? ` tầng ${item.payload.targetLayer}` : ""}, còn ${item.payload.days} ngày.`;
+  if (item.type === "CULTIVATION_BREAKTHROUGH_SUCCEEDED") return `${name(item.payload.characterId)} đột phá thành công ${item.payload.realm}${item.payload.layer ? ` tầng ${item.payload.layer}` : ""}.`;
+  if (item.type === "CULTIVATION_BREAKTHROUGH_FAILED") return `${name(item.payload.characterId)} phá cảnh thất bại, chịu đạo thương ${item.payload.injuryMonths} tháng.`;
+  if (item.type === "SPIRIT_FIELD_BUILT") return `Linh điền đạt cấp ${item.payload.level}.`;
   return undefined;
 }
 function printRequests(state: GameState): void {
@@ -275,6 +350,7 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
   if (verb === "expertise") { printExpertise(current); return { state: current, quit: false }; }
   if (verb === "decisions") { printDecisions(current); return { state: current, quit: false }; }
   if (verb === "martial-arts") { printMartialArts(current); return { state: current, quit: false }; }
+  if (verb === "immortal") { printImmortalPath(current); return { state: current, quit: false }; }
   if (verb === "requests") { printRequests(current); return { state: current, quit: false }; }
   if (verb === "save") {
     try { const file = saveFileName(args[0]); await mkdir(join(process.cwd(), "saves"), { recursive: true }); await writeFile(join(process.cwd(), "saves", file), serializeSave(current), "utf8"); console.log(`Đã lưu saves/${file}.`); }
@@ -288,7 +364,7 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
   if (verb === "member") {
     const person = current.characters[characterId(args[0] ?? "")];
     if (!person) console.log("Không tìm thấy người có ID đó.");
-    else console.log(`${nameOf(current, person.id)} (${person.id})\nTrí tuệ ${person.attributes.intelligence}, Sức khỏe ${person.attributes.health}, chức danh ${person.occupation ?? "chưa có"}.`);
+    else console.log(`${nameOf(current, person.id)} (${person.id})\nTrí tuệ ${person.attributes.intelligence}, Sức khỏe ${person.attributes.health}, chức danh ${person.occupation ?? "chưa có"}.\nLinh căn: ${person.spiritualAptitudeRevealed ? aptitudeName(person.spiritualAptitude) : "chưa kiểm tra"}${person.cultivation ? ` · ${cultivationName(person)} · nhiệm vụ ${person.cultivation.duty}` : ""}.`);
     return { state: current, quit: false };
   }
 
@@ -332,6 +408,10 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
     result = execute(current, { type: "BUY_SUPPORT_SUPPLY", supplyId: supplyId as "medicine" | "books" | "training_gear" | "farm_tools" | "body_tonics" });
   } else if (verb === "hire") {
     result = execute(current, { type: "HIRE_SERVANT", price: Number(args[0]) });
+  } else if (verb === "hire-martial") {
+    const rank = args[0] as MartialRank;
+    if (!["body_tempering", "bone_strengthening", "strongman", "hero", "national_champion", "grandmaster", "great_grandmaster", "martial_saint"].includes(rank)) { console.log("Cảnh giới võ khách không hợp lệ."); return { state: current, quit: false }; }
+    result = execute(current, { type: "HIRE_MARTIAL_RETAINER", rank });
   } else if (verb === "accept-servant" || verb === "reject-servant") {
     result = execute(current, { type: "DECIDE_SERVANT_CITIZENSHIP", characterId: characterId(args[0] ?? ""), accept: verb === "accept-servant" });
   } else if (verb === "practice") {
@@ -340,6 +420,28 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
     result = execute(current, { type: "START_MARTIAL_BREAKTHROUGH", characterId: characterId(args[0] ?? "") });
   } else if (verb === "search-martial") {
     result = execute(current, { type: "SEARCH_MARTIAL_ART", characterId: characterId(args[0] ?? "") });
+  } else if (verb === "investigate") {
+    const approach = args[2] as InvestigationApproach;
+    if (!["inquire", "purchase", "track", "decode"].includes(approach)) { console.log("Cách điều tra phải là inquire, purchase, track hoặc decode."); return { state: current, quit: false }; }
+    result = execute(current, { type: "START_IMMORTAL_INVESTIGATION", intelId: (args[0] ?? "") as IntelId, investigatorId: characterId(args[1] ?? ""), approach, investment: Number(args[3]) });
+  } else if (verb === "contact-immortal") {
+    const approach = args[2];
+    if (approach !== "respectful" && approach !== "gift" && approach !== "service") { console.log("Cách tiếp xúc phải là respectful, gift hoặc service."); return { state: current, quit: false }; }
+    result = execute(current, { type: "CONTACT_IMMORTAL_OPPORTUNITY", intelId: (args[0] ?? "") as IntelId, representativeId: characterId(args[1] ?? ""), approach });
+  } else if (verb === "test-root") {
+    result = execute(current, { type: "TEST_SPIRITUAL_APTITUDE", characterId: characterId(args[0] ?? "") });
+  } else if (verb === "cultivate") {
+    const affiliation = args[1];
+    if (affiliation !== "clan" && affiliation !== "sect") { console.log("Dùng cultivate <id> clan hoặc cultivate <id> sect."); return { state: current, quit: false }; }
+    result = execute(current, { type: "START_CULTIVATION", characterId: characterId(args[0] ?? ""), affiliation });
+  } else if (verb === "cultivation-duty") {
+    const duty = args[1] as CultivationDuty;
+    if (!["cultivate", "guard", "teach", "spirit_farming", "sect_service", "conceal"].includes(duty)) { console.log("Nhiệm vụ tu sĩ không hợp lệ."); return { state: current, quit: false }; }
+    result = execute(current, { type: "SET_CULTIVATION_DUTY", characterId: characterId(args[0] ?? ""), duty });
+  } else if (verb === "cultivation-breakthrough") {
+    result = execute(current, { type: "START_CULTIVATION_BREAKTHROUGH", characterId: characterId(args[0] ?? "") });
+  } else if (verb === "build-spirit-field") {
+    result = execute(current, { type: "BUILD_SPIRIT_FIELD" });
   } else if (verb === "teach") {
     result = execute(current, { type: "START_TEACHING", teacherId: characterId(args[0] ?? ""), studentId: characterId(args[1] ?? "") });
   } else if (verb === "stop-teach") {

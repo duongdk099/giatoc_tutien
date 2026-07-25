@@ -2,6 +2,7 @@ export type Brand<T, Name extends string> = T & { readonly __brand: Name };
 export type CharacterId = Brand<string, "CharacterId">;
 export type FamilyId = Brand<string, "FamilyId">;
 export type ActivityInstanceId = Brand<string, "ActivityInstanceId">;
+export type IntelId = Brand<string, "IntelId">;
 
 export const characterId = (value: string) => value as CharacterId;
 export const familyId = (value: string) => value as FamilyId;
@@ -22,6 +23,13 @@ export type SupportSupplyId = "medicine" | "books" | "training_gear" | "farm_too
 export type MartialArtDifficulty = "easy" | "medium" | "hard" | "brutal";
 export type MartialArtStage = "untrained" | "novice" | "knowledgeable" | "proficient" | "expert";
 export type MartialRank = "ordinary" | "body_tempering" | "bone_strengthening" | "strongman" | "hero" | "national_champion" | "grandmaster" | "great_grandmaster" | "martial_saint" | "human_immortal";
+export type SpiritualAptitude = "none" | "faint" | "low" | "medium" | "high";
+export type CultivationRealm = "mortal" | "awakening" | "qi_sensing" | "qi_refining" | "foundation_establishment";
+export type CultivationDuty = "cultivate" | "guard" | "teach" | "spirit_farming" | "sect_service" | "conceal";
+export type CultivationAffiliation = "clan" | "sect";
+export type ImmortalIntelStatus = "rumor" | "lead" | "verified" | "false" | "expired" | "resolved";
+export type ImmortalRumorTruth = "scam" | "spirit_herb" | "ancient_trace" | "wandering_cultivator" | "sect_envoy";
+export type InvestigationApproach = "inquire" | "purchase" | "track" | "decode";
 
 export interface RandomState {
   seed: string;
@@ -104,6 +112,10 @@ export interface CharacterState {
   educationGrantPoints: number;
   martialArtProgress: Record<string, MartialArtProgress>;
   martialRank: MartialRank;
+  /** Hidden until the clan obtains and uses a spiritual aptitude test. */
+  spiritualAptitude: SpiritualAptitude;
+  spiritualAptitudeRevealed: boolean;
+  cultivation?: CultivationState;
   martialTrainingArtId?: string;
   martialRetreat?: { targetRank: MartialRank; remainingDays: number };
   martialSearch?: { remainingDays: number; treasuryLevel?: number };
@@ -137,6 +149,19 @@ export interface MartialArtDefinition {
   heritage?: "body" | "technique" | "breakthrough" | "inheritance";
 }
 
+export interface CultivationState {
+  realm: CultivationRealm;
+  /** Qi-refining uses layers 1–9; earlier realms remain at layer 0. */
+  layer: number;
+  progress: number;
+  duty: CultivationDuty;
+  affiliation: CultivationAffiliation;
+  stability: number;
+  shortageMonths: number;
+  daoInjuryMonths: number;
+  breakthrough?: { targetRealm: CultivationRealm; targetLayer: number; remainingDays: number; cost: number; risk: number };
+}
+
 export interface MartialArtProgress {
   artId: string;
   stage: MartialArtStage;
@@ -146,6 +171,9 @@ export interface MartialArtProgress {
 export interface ServantEmployment {
   hiredAtMonth: number;
   hiringPrice: number;
+  /** Martial retainers receive rank-scaled wages; ordinary household servants remain at one money. */
+  monthlyWage?: number;
+  contractKind?: "household" | "martial_retainer";
   unpaidWageMonths: number;
   citizenshipRequestStatus: "none" | "pending" | "rejected";
   citizenshipRequestedAtMonth?: number;
@@ -208,10 +236,53 @@ export interface FamilyState {
   spiritFood: number;
   /** Prevents autonomous hiring from reacting repeatedly to a transient monthly labor gap. */
   lastServantHireMonth?: number;
+  /** Martial retainers use a separate, slower recruitment market. */
+  lastMartialRetainerHireMonth?: number;
   medicine: number;
   influence: number;
   information: number;
   flags: Record<string, boolean>;
+  immortalPath: ImmortalPathState;
+}
+
+export interface ImmortalPathState {
+  unlocked: boolean;
+  aptitudeTestingUnlocked: boolean;
+  initiationMethodUnlocked: boolean;
+  spiritFieldLevel: number;
+  favor: number;
+  visibility: number;
+  legacy: number;
+  contactName?: string;
+  contactKind?: "wandering_cultivator" | "sect_envoy" | "ancient_legacy";
+  lastRumorMonth?: number;
+  lastThreatMonth?: number;
+  /** Dedicated stream prevents immortal choices from perturbing births, deaths and martial rolls. */
+  rng?: RandomState;
+}
+
+export interface ImmortalIntelState {
+  id: IntelId;
+  title: string;
+  description: string;
+  source: "trade" | "scholar" | "jianghu" | "fortune";
+  reliability: number;
+  detailLevel: number;
+  freshness: number;
+  status: ImmortalIntelStatus;
+  truth: ImmortalRumorTruth;
+  difficulty: number;
+  discoveredAtMonth: number;
+  expiresAtMonth: number;
+  investigationCount: number;
+}
+
+export interface ImmortalInvestigationState {
+  intelId: IntelId;
+  investigatorId: CharacterId;
+  approach: InvestigationApproach;
+  investment: number;
+  remainingDays: number;
 }
 
 export interface FamilyExpertiseTrackState {
@@ -262,6 +333,8 @@ export interface GameState {
   history: HistoryEntry[];
   teachingAssignments: TeachingAssignment[];
   martialArts: Record<string, MartialArtDefinition>;
+  immortalIntels: Record<IntelId, ImmortalIntelState>;
+  immortalInvestigations: ImmortalInvestigationState[];
   gameOver?: { reason: "extinct"; month: number };
 }
 
@@ -289,10 +362,18 @@ export type GameCommand =
   | { type: "BUY_FAMILY_ASSET"; assetId: FamilyAssetId }
   | { type: "BUY_SUPPORT_SUPPLY"; supplyId: SupportSupplyId; characterId?: CharacterId }
   | { type: "HIRE_SERVANT"; price: number }
+  | { type: "HIRE_MARTIAL_RETAINER"; rank: MartialRank }
   | { type: "DECIDE_SERVANT_CITIZENSHIP"; characterId: CharacterId; accept: boolean }
   | { type: "PRACTICE_MARTIAL_ART"; characterId: CharacterId; martialArtId: string; days: number }
   | { type: "START_MARTIAL_BREAKTHROUGH"; characterId: CharacterId }
   | { type: "SEARCH_MARTIAL_ART"; characterId: CharacterId }
+  | { type: "START_IMMORTAL_INVESTIGATION"; intelId: IntelId; investigatorId: CharacterId; approach: InvestigationApproach; investment: number }
+  | { type: "CONTACT_IMMORTAL_OPPORTUNITY"; intelId: IntelId; representativeId: CharacterId; approach: "respectful" | "gift" | "service" }
+  | { type: "TEST_SPIRITUAL_APTITUDE"; characterId: CharacterId }
+  | { type: "START_CULTIVATION"; characterId: CharacterId; affiliation: CultivationAffiliation }
+  | { type: "SET_CULTIVATION_DUTY"; characterId: CharacterId; duty: CultivationDuty }
+  | { type: "START_CULTIVATION_BREAKTHROUGH"; characterId: CharacterId }
+  | { type: "BUILD_SPIRIT_FIELD" }
   | { type: "START_TEACHING"; teacherId: CharacterId; studentId: CharacterId }
   | { type: "STOP_TEACHING"; studentId: CharacterId }
   | { type: "SELL_FOOD"; characterId: CharacterId; amount: number };

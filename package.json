@@ -9,6 +9,7 @@
     "web:dev": "npm --prefix apps/web run dev",
     "web:build": "npm --prefix apps/web run build",
     "web:preview": "npm --prefix apps/web run preview",
+    "sites:smoke": "node scripts/smoke-sites.mjs",
     "test": "vitest run",
     "simulation:run": "tsx apps/cli/src/index.ts",
     "typecheck": "tsc -b --pretty false"

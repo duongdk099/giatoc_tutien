@@ -1,10 +1,11 @@
 {
   "name": "pham-gia-ky",
   "private": true,
+  "type": "module",
   "version": "0.12.0",
   "packageManager": "npm@11.11.0",
   "scripts": {
-    "build": "tsc -b && npm run web:build",
+    "build": "tsc -b && npm run web:build && node scripts/package-sites.mjs",
     "web:dev": "npm --prefix apps/web run dev",
     "web:build": "npm --prefix apps/web run build",
     "web:preview": "npm --prefix apps/web run preview",

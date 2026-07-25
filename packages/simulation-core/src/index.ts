@@ -382,11 +382,32 @@ function processStewardBenefits(state: GameState, events: DomainEvent[]): void {
 }
 const PROJECT_BASE_COST: Record<FamilyProjectId, number> = { farmland: 100, caravan: 150, academy: 120, training_ground: 150, martial_hall: 500, housing: 100, clinic: 200 };
 const SUPPLY_COST: Record<SupportSupplyId, number> = { medicine: 20, books: 15, training_gear: 30, farm_tools: 30, body_tonics: 25 };
+const PROJECT_MAX_LEVEL: Partial<Record<FamilyProjectId, number>> = { farmland: 5, caravan: 5, academy: 5, training_ground: 5, martial_hall: 3, clinic: 5 };
 function familyProjectCost(state: GameState, projectId: FamilyProjectId, level: number): number {
   const matchingExpertise: Partial<Record<FamilyProjectId, FamilyExpertiseId>> = { farmland: "agriculture", caravan: "commerce", academy: "education" };
   const expertiseId = matchingExpertise[projectId]; const discount = expertiseId && expertiseLevel(state, expertiseId) >= 5 ? .1 : 0;
   const scale = projectId === "housing" ? (level + 1) ** 1.25 : level + 1;
   return round2(PROJECT_BASE_COST[projectId] * scale * (1 - discount - vocationalLevel(state, "craftsmanship") * .015));
+}
+export type FamilyProjectQuote = {
+  projectId: FamilyProjectId;
+  currentLevel: number;
+  maxLevel?: number;
+  cost: number;
+  contributionCost: number;
+  canBuild: boolean;
+  blockCode?: "max_level" | "training_ground_required" | "martial_clan_member_required" | "insufficient_funds" | "insufficient_contribution";
+};
+export function familyProjectQuote(state: GameState, projectId: FamilyProjectId): FamilyProjectQuote {
+  const family = state.families[FAMILY_ID]; const currentLevel = family.projects[projectId]; const maxLevel = PROJECT_MAX_LEVEL[projectId];
+  const cost = familyProjectCost(state, projectId, currentLevel); const contributionCost = 50 * (currentLevel + 1);
+  let blockCode: FamilyProjectQuote["blockCode"];
+  if (maxLevel !== undefined && currentLevel >= maxLevel) blockCode = "max_level";
+  else if (projectId === "martial_hall" && family.projects.training_ground < 2) blockCode = "training_ground_required";
+  else if (projectId === "martial_hall" && !Object.values(state.characters).some(person => person.status === "alive" && person.householdRole === "clan_member" && martialTier(person) >= 1)) blockCode = "martial_clan_member_required";
+  else if (family.treasury < cost) blockCode = "insufficient_funds";
+  else if (family.contributionTreasury < contributionCost) blockCode = "insufficient_contribution";
+  return { projectId, currentLevel, maxLevel, cost, contributionCost, canBuild: !blockCode, blockCode };
 }
 function supportSupplyCost(state: GameState, supplyId: SupportSupplyId): number {
   let discount = expertiseLevel(state, "commerce") >= 10 ? .1 : 0;
@@ -446,8 +467,16 @@ function investMartialTreasury(state: GameState, events: DomainEvent[]): void {
 function processResearch(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   if (!fullAutonomy(family) || populationEmergency(state)) return;
-  const focus: FamilyResearchId = family.research.active ?? (family.activeStrategy === "martial" ? "martial" : family.activeStrategy === "education" ? "wellness" : "agriculture");
-  family.research.active = focus;
+  const preferred: FamilyResearchId = family.activeStrategy === "martial" ? "martial" : family.activeStrategy === "education" ? "wellness" : "agriculture";
+  const unfinished = (["agriculture", "wellness", "martial"] as FamilyResearchId[]).filter(id => family.research.tracks[id].level < MAX_FAMILY_RESEARCH_LEVEL);
+  if (!unfinished.length) return;
+  const active = family.research.active;
+  const focus = active && unfinished.includes(active) ? active : unfinished.includes(preferred) ? preferred : [...unfinished].sort((a, b) => family.research.tracks[a].level - family.research.tracks[b].level || family.research.tracks[a].totalXp - family.research.tracks[b].totalXp || a.localeCompare(b))[0]!;
+  if (family.research.active !== focus) {
+    family.research.active = focus;
+    events.push(event(state, "FAMILY_RESEARCH_FOCUS_SET", { researchId: focus, autonomous: true }));
+    recordDecision(state, events, "steward", "Chuyển hướng nghiên cứu", `${preferred === focus ? "Phù hợp đường lối hiện tại" : `Nhánh ${preferred} đã hoàn thành`}; tiếp tục đầu tư nhánh ${focus}.`);
+  }
   const track = family.research.tracks[focus]; if (track.level >= MAX_FAMILY_RESEARCH_LEVEL) return;
   const surplus = Math.max(0, family.treasury - safeTreasury(state)); const rate = .03; const spend = round2(surplus * rate);
   if (spend < 1) return;
@@ -908,21 +937,76 @@ function createMartialRetainer(state: GameState, rank: MartialRank, contract: { 
   person.servantEmployment = { hiredAtMonth: state.clock.totalMonths, hiringPrice: contract.signingCost, monthlyWage: contract.monthlyWage, contractKind: "martial_retainer", unpaidWageMonths: 0, citizenshipRequestStatus: "none" };
   return person;
 }
+type AutonomousProjectCandidate = { projectId: FamilyProjectId; priority: number; reason: string };
+export type AutonomousProjectPlanItem = AutonomousProjectCandidate & FamilyProjectQuote & {
+  canBuildAutonomously: boolean;
+  autonomyBlockCode?: FamilyProjectQuote["blockCode"] | "housing_policy_cap" | "reserve_protected";
+};
+export type AutonomousProjectPlan = { reserve: number; surplus: number; slots: number; candidates: AutonomousProjectPlanItem[] };
+function institutionTarget(population: number): number {
+  if (population >= 400) return 5;
+  if (population >= 250) return 4;
+  if (population >= 150) return 3;
+  if (population >= 75) return 2;
+  return population >= 30 ? 1 : 0;
+}
+function autonomousProjectCandidates(state: GameState): AutonomousProjectCandidate[] {
+  const family = state.families[FAMILY_ID]; const population = livingPopulation(state);
+  const candidates = new Map<FamilyProjectId, AutonomousProjectCandidate>();
+  const offer = (projectId: FamilyProjectId, priority: number, reason: string) => {
+    const prior = candidates.get(projectId);
+    if (!prior || priority > prior.priority) candidates.set(projectId, { projectId, priority, reason });
+  };
+  const wantsAdditionalHousehold = Object.values(state.characters).some(person => isAdult(person, state.clock.totalMonths) && martialTier(person) >= 1 && activeSpouses(state, person).length > 0 && activeSpouses(state, person).length < marriageCapacity(person));
+  const housingNeeded = population >= housingCapacity(state) - 5 || (wantsAdditionalHousehold && familySuiteUsage(state) >= familySuiteCapacity(state));
+  if (housingNeeded) offer("housing", 1_000, "Dân số hoặc số gia thất đang chạm sức chứa an toàn.");
+  const target = institutionTarget(population);
+  if (family.projects.academy < target) offer("academy", 930 + (target - family.projects.academy) * 5, `Quy mô ${population} người cần Học đường cấp ${target}.`);
+  if (family.projects.clinic < target) offer("clinic", 920 + (target - family.projects.clinic) * 5, `Quy mô ${population} người cần Dược phòng cấp ${target}.`);
+  const portfolios: Record<FamilyStrategy, FamilyProjectId[]> = {
+    survival: ["farmland", "clinic", "caravan", "academy"],
+    prosperity: ["caravan", "academy", "farmland", "clinic"],
+    education: ["academy", "clinic", "caravan", "farmland"],
+    martial: ["training_ground", "martial_hall", "clinic", "caravan", "academy", "farmland"],
+  };
+  portfolios[family.activeStrategy].forEach((projectId, index) => offer(projectId, 850 - index * 20, `Danh mục bổ trợ cho đường lối ${family.activeStrategy}.`));
+  const reserve = safeTreasury(state); const surplus = Math.max(0, family.treasury - reserve);
+  if (surplus >= Math.max(500, reserve)) {
+    for (const projectId of ["farmland", "caravan", "academy", "training_ground", "martial_hall", "clinic"] as FamilyProjectId[]) {
+      const max = PROJECT_MAX_LEVEL[projectId]!;
+      if (family.projects[projectId] < max) offer(projectId, 600 + (max - family.projects[projectId]) * 3, "Gia tộc dư vốn; hoàn thiện cơ nghiệp còn tụt hậu.");
+    }
+  }
+  return [...candidates.values()].sort((a, b) => b.priority - a.priority || family.projects[a.projectId] - family.projects[b.projectId] || a.projectId.localeCompare(b.projectId));
+}
+export function autonomousProjectPlan(state: GameState): AutonomousProjectPlan {
+  const family = state.families[FAMILY_ID]; const reserve = safeTreasury(state); const surplus = Math.max(0, family.treasury - reserve);
+  const slots = surplus >= Math.max(2_000, reserve * 3) ? 2 : 1;
+  const candidates = autonomousProjectCandidates(state).map(candidate => {
+    const quote = familyProjectQuote(state, candidate.projectId);
+    const autonomyBlockCode: AutonomousProjectPlanItem["autonomyBlockCode"] = candidate.projectId === "housing" && quote.currentLevel >= autonomousHousingCap(state) ? "housing_policy_cap"
+      : quote.blockCode ?? (family.treasury - quote.cost < reserve ? "reserve_protected" : undefined);
+    return { ...candidate, ...quote, canBuildAutonomously: !autonomyBlockCode, autonomyBlockCode };
+  });
+  return { reserve, surplus, slots, candidates };
+}
+function processAutonomousProjects(state: GameState, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID]; const plan = autonomousProjectPlan(state); const reserve = plan.reserve;
+  let built = 0;
+  for (const candidate of plan.candidates) {
+    if (built >= plan.slots) break;
+    if (!candidate.canBuildAutonomously || family.treasury - candidate.cost < reserve || family.contributionTreasury < candidate.contributionCost) continue;
+    family.treasury = round2(family.treasury - candidate.cost);
+    family.contributionTreasury = round2(family.contributionTreasury - candidate.contributionCost);
+    family.projects[candidate.projectId] += 1; built += 1;
+    events.push(event(state, "FAMILY_PROJECT_BUILT", { projectId: candidate.projectId, level: family.projects[candidate.projectId], cost: candidate.cost, contributionCost: candidate.contributionCost, autonomous: true }));
+    recordDecision(state, events, "steward", "Đầu tư công trình", `${candidate.reason} Nâng lên cấp ${family.projects[candidate.projectId]}; vẫn giữ quỹ an toàn ${round2(reserve)}.`);
+  }
+}
 function processFullAutonomyDecisions(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   if (!fullAutonomy(family)) return;
-  const projectForStrategy: Record<FamilyStrategy, FamilyProjectId> = { survival: "farmland", prosperity: "caravan", education: "academy", martial: family.projects.training_ground >= 2 && family.projects.martial_hall < 3 ? "martial_hall" : "training_ground" };
-  if (state.clock.totalMonths % 3 === 0) {
-    const wantsAdditionalHousehold = Object.values(state.characters).some(person => isAdult(person, state.clock.totalMonths) && martialTier(person) >= 1 && activeSpouses(state, person).length > 0 && activeSpouses(state, person).length < marriageCapacity(person));
-    const housingNeeded = livingPopulation(state) >= housingCapacity(state) - 5 || (wantsAdditionalHousehold && familySuiteUsage(state) >= familySuiteCapacity(state));
-    const population = livingPopulation(state); const institutionTarget = population >= 80 ? Math.min(3, 1 + Math.floor(population / 100)) : 0;
-    const institutionProject: FamilyProjectId | undefined = family.projects.academy < institutionTarget ? "academy" : family.projects.clinic < institutionTarget ? "clinic" : undefined;
-    const projectId = housingNeeded ? "housing" : institutionProject ?? projectForStrategy[family.activeStrategy]; const level = family.projects[projectId]; const cost = familyProjectCost(state, projectId, level);
-    const wageReserve = annualServantWages(state) + 20;
-    const contributionCost = 50 * (level + 1);
-    const canAutonomouslyBuild = projectId === "housing" ? level < autonomousHousingCap(state) : projectId === "martial_hall" ? level < 3 : level < 5;
-    if (canAutonomouslyBuild && family.treasury - cost >= wageReserve && family.contributionTreasury >= contributionCost) { family.treasury -= cost; family.contributionTreasury = round2(family.contributionTreasury - contributionCost); family.projects[projectId] += 1; events.push(event(state, "FAMILY_PROJECT_BUILT", { projectId, level: family.projects[projectId], cost, contributionCost, autonomous: true })); recordDecision(state, events, "steward", "Đầu tư công trình", `${projectId === "housing" ? "Cần thêm sức chứa/gia thất" : institutionProject ? "Gia tộc đông người cần Academy và Clinic" : `Đường lối ${family.activeStrategy}`}; vẫn giữ quỹ dự phòng ${wageReserve}.`); }
-  }
+  if (state.clock.totalMonths % 3 === 0) processAutonomousProjects(state, events);
   const needsBodyTraining = Object.values(state.characters).some(person => { const target = nextMartialRank(person, state); return person.status === "alive" && target && person.attributes.health < target.health; });
   const supplyForStrategy: Record<FamilyStrategy, SupportSupplyId> = { survival: "farm_tools", prosperity: "farm_tools", education: "books", martial: needsBodyTraining ? "body_tonics" : "training_gear" };
   const supplyId = supplyForStrategy[family.activeStrategy]; const supplyCost = supportSupplyCost(state, supplyId);
@@ -1942,6 +2026,36 @@ function testSpiritualAptitude(input: GameState, id: CharacterId): CommandResult
   return succeed(state, [event(state, "SPIRITUAL_APTITUDE_REVEALED", { characterId: id, aptitude: nextPerson.spiritualAptitude })]);
 }
 
+export type CultivationInitiationQuote = {
+  characterId: CharacterId;
+  affiliation: "clan" | "sect";
+  spiritFoodCost: number;
+  favorCost: number;
+  teachingCapacity: number;
+  residentStudents: number;
+  canStart: boolean;
+  blockCode?: "path_locked" | "invalid_character" | "aptitude_unconfirmed" | "already_cultivating" | "faint_requires_sect" | "insufficient_spirit_food" | "insufficient_favor" | "teacher_required";
+};
+export function cultivationInitiationQuote(input: GameState, id: CharacterId, affiliation: "clan" | "sect"): CultivationInitiationQuote {
+  const person = input.characters[id]; const family = input.families[FAMILY_ID];
+  const spiritFoodCost = person?.spiritualAptitude === "faint" ? 18 : 12;
+  const favorCost = affiliation === "sect" ? person?.spiritualAptitude === "faint" ? 20 : 10 : 0;
+  const residentTeachers = Object.values(input.characters).filter(candidate => candidate.status === "alive" && candidate.cultivation?.duty === "teach" && candidate.cultivation.affiliation === "clan");
+  const residentCultivators = Object.values(input.characters).filter(candidate => candidate.status === "alive" && candidate.cultivation?.affiliation === "clan");
+  const teachingCapacity = residentTeachers.reduce((sum, teacher) => sum + (teacher.cultivation!.realm === "foundation_establishment" ? 5 : teacher.cultivation!.realm === "qi_refining" ? Math.min(3, Math.max(1, Math.ceil(teacher.cultivation!.layer / 3))) : teacher.cultivation!.realm === "qi_sensing" ? 1 : 0), 0);
+  const residentStudents = residentCultivators.filter(candidate => candidate.id !== id && candidate.cultivation?.duty !== "teach").length;
+  let blockCode: CultivationInitiationQuote["blockCode"];
+  if (!family.immortalPath.initiationMethodUnlocked) blockCode = "path_locked";
+  else if (!person || person.status !== "alive" || age(person, input.clock.totalMonths) < 12) blockCode = "invalid_character";
+  else if (person.cultivation) blockCode = "already_cultivating";
+  else if (!person.spiritualAptitudeRevealed || person.spiritualAptitude === "none") blockCode = "aptitude_unconfirmed";
+  else if (person.spiritualAptitude === "faint" && affiliation !== "sect") blockCode = "faint_requires_sect";
+  else if (family.spiritFood < spiritFoodCost) blockCode = "insufficient_spirit_food";
+  else if (affiliation === "sect" && family.immortalPath.favor < favorCost) blockCode = "insufficient_favor";
+  else if (affiliation === "clan" && residentCultivators.length > 0 && (teachingCapacity === 0 || residentStudents >= teachingCapacity)) blockCode = "teacher_required";
+  return { characterId: id, affiliation, spiritFoodCost, favorCost, teachingCapacity, residentStudents, canStart: !blockCode, blockCode };
+}
+
 function startCultivation(input: GameState, id: CharacterId, affiliation: "clan" | "sect"): CommandResult {
   const person = input.characters[id]; const family = input.families[FAMILY_ID];
   if (!family.immortalPath.initiationMethodUnlocked) return fail(input, "CULTIVATION_LOCKED", "The family has no initiation method.");
@@ -1988,6 +2102,26 @@ function cultivationBreakthroughTarget(person: CharacterState): { realm: Cultiva
   }
   if (cultivation.realm === "qi_refining" && cultivation.layer === 9) return { realm: "foundation_establishment", layer: 0, progress: 120, cost: 300, days: 1080, risk: .30 };
   return undefined;
+}
+export type CultivationBreakthroughQuote = {
+  characterId: CharacterId;
+  target?: { realm: CultivationRealm; layer: number; progress: number; cost: number; days: number; risk: number };
+  canStart: boolean;
+  blockCode?: "not_cultivator" | "max_realm" | "already_breaking_through" | "dao_injury" | "unstable" | "progress_required" | "foundation_support_required" | "insufficient_spirit_food";
+};
+export function cultivationBreakthroughQuote(input: GameState, id: CharacterId): CultivationBreakthroughQuote {
+  const person = input.characters[id]; const family = input.families[FAMILY_ID];
+  const target = person ? cultivationBreakthroughTarget(person) : undefined;
+  let blockCode: CultivationBreakthroughQuote["blockCode"];
+  if (!person || person.status !== "alive" || !person.cultivation) blockCode = "not_cultivator";
+  else if (!target) blockCode = "max_realm";
+  else if (person.cultivation.breakthrough) blockCode = "already_breaking_through";
+  else if (person.cultivation.daoInjuryMonths > 0) blockCode = "dao_injury";
+  else if (person.cultivation.stability < 50) blockCode = "unstable";
+  else if (person.cultivation.progress < target.progress) blockCode = "progress_required";
+  else if (target.realm === "foundation_establishment" && family.immortalPath.spiritFieldLevel < 3 && !(person.cultivation.affiliation === "sect" && family.immortalPath.favor >= 40)) blockCode = "foundation_support_required";
+  else if (family.spiritFood < target.cost) blockCode = "insufficient_spirit_food";
+  return { characterId: id, target, canStart: !blockCode, blockCode };
 }
 
 function startCultivationBreakthrough(input: GameState, id: CharacterId): CommandResult {
@@ -2070,7 +2204,7 @@ function buildFamilyProject(input: GameState, projectId: FamilyProjectId): Comma
   const state = clone(input); const family = state.families[FAMILY_ID]; const level = family.projects[projectId];
   if ((projectId === "martial_hall" && level >= 3) || (projectId !== "housing" && projectId !== "martial_hall" && level >= 5)) return fail(input, "PROJECT_MAX_LEVEL", "This family project is already at its maximum level.");
   if (projectId === "martial_hall" && family.projects.training_ground < 2) return fail(input, "MARTIAL_HALL_PREREQUISITE", "Martial Hall requires Training Ground level 2.");
-  if (projectId === "martial_hall" && !Object.values(state.characters).some(person => person.status === "alive" && martialTier(person) >= 1)) return fail(input, "MARTIAL_HALL_PREREQUISITE", "Martial Hall requires one Body Tempering clan member.");
+  if (projectId === "martial_hall" && !Object.values(state.characters).some(person => person.status === "alive" && person.householdRole === "clan_member" && martialTier(person) >= 1)) return fail(input, "MARTIAL_HALL_PREREQUISITE", "Martial Hall requires one Body Tempering clan member.");
   const cost = familyProjectCost(input, projectId, level); const contributionCost = 50 * (level + 1);
   if (family.treasury < cost) return fail(input, "INSUFFICIENT_FUNDS", `Project costs ${cost} money.`);
   if (family.contributionTreasury < contributionCost) return fail(input, "INSUFFICIENT_CONTRIBUTION", `Project costs ${contributionCost} family contribution.`);

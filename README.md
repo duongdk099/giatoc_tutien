@@ -78,7 +78,7 @@ npm run web:dev
 npm run web:build
 ```
 
-Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. Nó có dashboard, bảng nhân khẩu virtualized, kinh tế/hợp đồng, võ đạo, tiên đạo với guardian deficit và payoff từng duty, công trình/nghiên cứu, quyết sách/biên niên, autosave trình duyệt cùng import/export save JSON v12.
+Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. Nó có dashboard, bảng nhân khẩu virtualized, kinh tế/hợp đồng, võ đạo, tiên đạo với lộ trình năm bước từ tìm tin tới khai linh, điều kiện/chi phí nhập đạo và phá cảnh, guardian deficit cùng payoff từng duty. Màn Công trình hiển thị quỹ an toàn, vốn dư, số lượt xây mỗi quý, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do bị khóa. UI còn có quyết sách/biên niên, autosave trình duyệt cùng import/export save JSON v12.
 
 Để thử luật chơi trực tiếp trong terminal:
 
@@ -112,7 +112,7 @@ Võ khách dùng `hire-martial <rank>`. Trần thuê dựa trên tộc nhân cò
 
 70% cống hiến kiếm được thuộc về cá nhân, 30% vào công đức gia tộc. Khi qua đời, một nửa phần cống hiến có thể thừa kế chia cho con/phối ngẫu, nửa còn lại nhập công đức gia tộc; trợ cấp học 120 điểm của trẻ không được thừa kế. Công đức gia tộc tự trả học phí khi trẻ hết trợ cấp.
 
-Tiền có thể đầu tư qua `build <công-trình>`: `farmland`, `caravan`, `academy`, `training_ground`, `housing`, `clinic` (tối đa cấp 5) và `martial_hall`/Võ đường (tối đa cấp 3; cần Võ trường cấp 2 và một Luyện Thân). Võ đường mở đường cho `asset`: Mộc nhân trận, Dược thất và Tàng thư võ học. Dùng `projects` và `research` để xem. Toàn quyền tự đầu tư mỗi ba tháng theo đường lối, nhưng luôn giữ quỹ trả lương và 20 tiền dự phòng.
+Tiền có thể đầu tư qua `build <công-trình>`: `farmland`, `caravan`, `academy`, `training_ground`, `housing`, `clinic` (tối đa cấp 5, riêng Housing không có trần thủ công) và `martial_hall`/Võ đường (tối đa cấp 3; cần Võ trường cấp 2 và một tộc nhân Luyện Thân). Võ đường mở đường cho `asset`: Mộc nhân trận, Dược thất và Tàng thư võ học. Dùng `projects` và `research` để xem. Toàn quyền lập danh mục đầu tư mỗi ba tháng, bỏ qua công trình đã max/thiếu điều kiện/chạm trần Housing rồi thử ưu tiên kế tiếp; khi vốn dư lớn có thể xây hai công trình trong quý nhưng luôn giữ sáu tháng tiền ăn, lương người hầu và 20 tiền dự phòng. Học đường/Dược phòng tự bám quy mô dân số tới cấp 5; tiền dư cuối game được dùng để hoàn thiện mọi công trình hữu hạn và nghiên cứu tự chuyển sang nhánh chưa hoàn thành.
 
 Nông học tăng 1,5% sản lượng/cấp; Thương đạo tăng 1% doanh thu/cấp và giảm 0,25% giá cứu trợ/cấp; Gia học tăng 1,5% tốc độ học/cấp. Cấp 5 giảm giá 10% cho công trình và vật tư đúng ngành, đồng thời Gia học tăng sức chứa lớp; Thương đạo cấp 10 giảm thêm 10% giá mọi vật tư, Gia học cấp 10 rút ôn thi từ ba xuống hai tháng, Nông học cấp 10 giảm thêm 5% giá cứu trợ, và Gia học cấp 15 tăng trần học theo thầy thêm 5 điểm.
 

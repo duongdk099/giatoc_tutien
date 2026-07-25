@@ -94,6 +94,41 @@ describe("simulation core", () => {
     expect(result.emittedEvents[0]?.payload).toMatchObject({ housingCapacity: 125, familySuites: 7 });
   });
 
+  it("has Full Autonomy fall back to an unfinished economic project when martial projects are maxed", () => {
+    const state = createGame("project-fallback"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "martial";
+    family.treasury = 100_000; family.contributionTreasury = 100_000; family.food = 100_000;
+    Object.assign(family.projects, { farmland: 5, caravan: 0, academy: 5, training_ground: 5, martial_hall: 3, clinic: 5 });
+    state.characters[characterId("duc-binh")].martialRank = "body_tempering";
+    const result = execute(state, { type: "ADVANCE_TIME", months: 3 });
+    expect(result.state.families[result.state.playerFamilyId].projects.caravan).toBeGreaterThan(0);
+    expect(result.emittedEvents.some(item => item.type === "FAMILY_PROJECT_BUILT" && item.payload.projectId === "caravan")).toBe(true);
+  });
+
+  it("skips capped autonomous Housing and still catches institutions up to population demand", () => {
+    const state = createGame("housing-project-fallback"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "martial";
+    family.treasury = 100_000; family.contributionTreasury = 100_000; family.food = 1_000_000; family.projects.housing = 10;
+    const template = state.characters[characterId("duc-binh")];
+    for (let index = 0; index < 190; index += 1) {
+      const id = characterId(`project-resident-${index}`);
+      state.characters[id] = { ...structuredClone(template), id, identity: { ...structuredClone(template.identity), firstName: `Dân ${index}` }, parents: [], children: [], spouseIds: [], spouseId: undefined };
+    }
+    const result = execute(state, { type: "ADVANCE_TIME", months: 3 });
+    const projects = result.state.families[result.state.playerFamilyId].projects;
+    expect(projects.housing).toBe(10);
+    expect(projects.academy + projects.clinic).toBeGreaterThan(0);
+  });
+
+  it("moves Full Autonomy research to an unfinished branch after the preferred branch reaches level five", () => {
+    const state = createGame("research-fallback"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "martial";
+    family.treasury = 10_000; family.food = 10_000; family.research.active = "martial"; family.research.tracks.martial.level = 5;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.families[result.state.playerFamilyId].research.active).not.toBe("martial");
+    expect(result.emittedEvents.some(item => item.type === "FAMILY_RESEARCH_FUNDED" && item.payload.researchId !== "martial")).toBe(true);
+  });
+
   it("lets a body-tempering man establish a second household when food and suites permit", () => {
     const state = createGame("poly-2"); const family = state.families[state.playerFamilyId];
     family.food = 1_000_000; family.treasury = 1_000_000; family.projects.housing = 3;

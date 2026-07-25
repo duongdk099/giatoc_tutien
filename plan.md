@@ -716,11 +716,43 @@ Quy tắc prototype đã chốt:
 
 Quản gia là người thực thi phân công dưới tộc trưởng. Khi người chơi bật tự động hóa, game chọn người trưởng thành thông minh nhất không giữ vai trò tộc trưởng làm quản gia; nếu hai ứng viên cùng Trí tuệ cao nhất thì có đồng quản gia. Quản gia có quyền ghi đè phân công nghề của người chơi cho mọi người trưởng thành khác; tộc trưởng, đồng tộc trưởng và quản gia không bị phân công lại.
 
-Mặc định quản gia đưa người rảnh đi farm. Khi tổng hoa quả, thịt và gạo đạt ít nhất 24 tháng tiêu thụ của toàn gia tộc, quản gia chuyển người thuộc quyền mình sang trader. Quản gia không tự bán thực phẩm; trader tự bán theo ngưỡng báo động 6 tháng.
+Quản gia tính sản lượng cần thiết để duy trì hoặc khôi phục kho `food` về mục tiêu, chọn những người có năng suất phù hợp làm farmer, rồi giải phóng lao động còn lại cho trade, giáo dục và võ bị. Toàn quyền còn lập kế hoạch tổng nhu cầu farmer/teacher/trader/phát triển; khi nhu cầu vượt nhân lực và ngân quỹ đủ quỹ an toàn, một năm lương cùng khẩu phần, quản gia có thể tuyển từng người hầu theo chuyên môn. Tuyển tự động có cooldown sáu tháng, giới hạn theo nhà ở và tỷ lệ người hầu.
+
+Phúc lợi hằng năm giữ bảng giá điểm cống hiến tăng gấp đôi theo cảnh giới: `100, 200, 400...`. Mỗi tộc nhân có thể nhận nhiều suất nếu điểm cá nhân và ngân sách phúc lợi sau quỹ sinh tồn cùng cho phép. Suất được chia theo vòng; hiệu quả Sức tăng theo căn bậc hai số suất và Võ chỉ tăng tối đa 1 mỗi kỳ để đây là buff nhẹ thay vì đường tắt sức mạnh.
+
+Hậu bối từ 6 đến hết 19 tuổi học nhanh khi còn dưới 65% chuẩn của cha mẹ hoặc trung bình ba tiền bối mạnh nhất. Hệ số catch-up là `2x + 5% × cấp Gia học + 10% × cấp Học đường`, áp dụng đúng thuộc tính và tự tắt khi đạt chuẩn. Tuổi 16 tự nhận định hướng theo đường lối cùng nền tảng nhỏ tối đa 1–3 điểm; không mở popup từng người.
+
+`FamilyState.lineage.highestMartialRank` giữ cảnh giới cao nhất từng xuất hiện kể cả sau khi tiền nhân chết. Người dưới cảnh giới đó nhận 25% tốc độ luyện võ và võ học; bonus tắt khi bắt kịp, không miễn yêu cầu chỉ số, bí kíp, bế quan hay food.
+
+Hôn phối dùng `spouseIds` cùng sổ `marriages` thay cho quan hệ một-một. Luyện Thân mở suất phối ngẫu thứ hai; Cường Cốt được lấy Luyện Thân; Tráng Sĩ có tối đa ba, Hào Kiệt+ tối đa bốn. Suất phụ giảm xác suất còn 30%, 10%, 3%; nữ chỉ mở chồng phụ khi hơn đối phương ít nhất một cảnh giới. Mỗi gia thất phụ cần một housing suite, còn mọi hôn phối phải để lại 12 tháng food quy đổi và quỹ an toàn.
+
+Housing không cap: sức chứa `60 + 10×min(level,5) + 15×max(level-5,0)`, chi phí `100 × level^1.25`. Cấp 1–5 cấp một gia thất/cấp, cấp 6+ cấp hai; các cấp sau tượng trưng chi viện/phủ đệ. Con có phụ huynh từ Cường Cốt nhận nền Sức/Talent bị chặn trần, không thừa kế cảnh giới.
+
+Người chơi có thể xây Housing vô hạn, nhưng Toàn quyền chỉ tự xây đến mốc bảo thủ tăng dần theo Nông học và Thương đạo. Sinh nở dừng khi đã đầy chỗ hoặc kho food không còn 12 tháng, để nhiều hôn phối không biến advance dài hạn thành runaway population.
+
+Võ uy của tộc nhân mạnh nhất cộng 25% farm/luyện võ mỗi tier và giảm 25% tử vong tự nhiên mỗi tier, chặn ở 75% giảm chết. Curve tử vong nền sau 55 tuổi được nới để tộc thường vẫn có thời gian dựng cơ nghiệp; food chỉ giải quyết đói, không thay cho tuổi thọ võ giả.
+
+Người sống từ Luyện Thân trở lên tạo Lực sĩ hộ tộc: mỗi 5 người là một cấp, tối đa cấp 5. Mỗi cấp cộng 12% farm cho toàn tộc, giảm 9% tử vong tự nhiên và giảm 12% giá Housing. Luyện Thân làm farmer có multiplier 1,35 để ít nhất bù khẩu phần x2; hiệu ứng quần thể mới là phần thưởng cho việc xây số đông võ giả nền tảng.
+
+Gia vận an định tự bật khi có 12 tháng food, nhà ở còn dư an toàn và không nợ lương: người dưới 20 tuổi học/làm/luyện nhanh hơn 20%; 24 tháng food là 40%. Mỗi cấp Lực sĩ dưỡng mạch cộng thêm 5%. Lúc 16 tuổi, Gia học cấp 5/10 nới nền tảng đúng hướng thêm 2/5 điểm và võ mạch thêm tối đa 3 Võ; các điểm vẫn bị chặn bởi benchmark, không tự cấp cảnh giới.
+
+Teacher võ giả từ Luyện Thân/Cường Cốt/Tráng Sĩ dạy cả Trí/Võ nhanh `2×/4×/8×`, chặn 8×. Tộc nhân trưởng thành có 300 cống hiến được vừa làm vừa học một lớp ở 60%, 1.000 điểm là 100%; mỗi tháng tự trả 1 điểm, không thể đứng lớp trong lúc theo học.
+
+Huyết mạch bắt đầu từ phụ huynh Luyện Thân: con sinh ra có Sức +5/Talent +1, tự luyện thể từ 10 tuổi và tới 16 được đẩy tới ngưỡng Luyện Thân. Cường Cốt là +12/+3, Tráng Sĩ+ +20/+5 với nhịp luyện sớm/nhanh hơn; chỉ cho nền và điều kiện đột phá, không cho cảnh giới miễn phí.
+
+Toàn quyền theo Võ tự biến tiền dư thành Võ khố: mốc 300/1.000/3.000 dư ngân quỹ cho cấp 1–3, tái đầu tư 2%/4%/6% phần dư mỗi tháng để buff luyện thân/luyện võ/bế quan và tìm võ. Cấp 3 có ba suất tìm 7 ngày, tỷ lệ Hard/Brutal cao hơn; ngân quỹ tụt thì cấp tự hạ.
+
+Nghề chuyên môn tạo truyền thừa nhiều đời: Học giả → Gia học, Dược sư → Dưỡng sinh, Huấn luyện viên → Võ sư, Thợ thủ công → Công nghệ. Full governance luôn bảo đảm food trước rồi mới phân quota nghề. Con võ giả nhận huyết mạch nhỏ chắc chắn; căn cơ một cảnh giới thấp hơn chỉ là roll xác suất, nâng nền chỉ số lúc trưởng thành chứ không cấp cảnh giới miễn phí.
+
+Hào Kiệt trở lên mở Cầu đạo ngoại vực ở Toàn quyền Võ. Bot chỉ cử một người mỗi lần, dùng tiền dư (12%/16%/20% theo cảnh giới) để chọn cầu học, lịch luyện hoặc địch luyện dựa vào điểm yếu Võ/Sức. Trí, Luck, Võ đường/Tàng thư/Võ sư và mức chi tăng chất lượng kết quả; phần thưởng tăng tiến độ, tốc độ luyện hoặc giảm một phần ngưỡng đột phá, không tự cấp cảnh giới.
+
+Võ hội là địch luyện tập thể 180 ngày, tối đa ba võ giả, tự chạy mỗi năm thứ năm khi có Hào Kiệt và dư ngân quỹ; kết quả tăng danh vọng, Võ/Sức và võ đạo lĩnh ngộ có giới hạn. Chi tộc mở khi dân số đạt mốc lớn: Full governance chi 12% tiền dư cùng công đức để dựng tối đa năm chi, mỗi chi thêm 30 sức chứa và 8% hiệu suất nông nghiệp vĩnh viễn.
+
+Hành tẩu giang hồ là chuyến 90 ngày, không giết oan nhân vật: morality cao thì Trừ phỉ, đường Thương nghiệp thì Hộ tống, còn lại Tranh bá. Hoạt động chi 6% tiền dư, đổi thành chiến lợi phẩm/danh vọng/Võ; thất bại chỉ thu ít hơn. Đại yến tế tổ chi 5% tiền dư mỗi năm thứ năm, tăng uy tín và buff hôn phối/hậu bối 24 tháng.
 
 ### Người hầu và chi phí nhân sự
 
-Người chơi tuyển người hầu với giá từ 1 đến 10 tiền. Giá `N` tạo Trí tuệ và Sức khỏe ngẫu nhiên trong dải `N..min(10, N + 2)`; tuổi ngẫu nhiên 16–40. Mỗi người hầu nhận lương 1 tiền/tháng và dùng khẩu phần như mọi người khác. Nếu gia tộc không trả được lương hai tháng liên tiếp, họ tự rời đi.
+Người chơi tuyển người hầu với giá từ 1 đến 10 tiền. Giá phản ánh kinh nghiệm của một lao động trưởng thành: dải Trí tuệ/Sức khỏe cơ bản là `5 + N × 3` đến `10 + N × 3`; tuyển tự động cộng chuyên môn farm/trade/education/martial theo đường lối. Tuổi ngẫu nhiên 16–40. Mỗi người hầu nhận lương 1 tiền/tháng và dùng khẩu phần như mọi người khác. Nếu gia tộc không trả được lương hai tháng liên tiếp, họ tự rời đi.
 
 Người hầu được học và làm việc như tộc nhân. Sau 360 tháng phục vụ, họ gửi đơn xin nhập tộc. Người chơi có thể nhận hoặc từ chối; nếu đơn chờ qua tháng tiếp theo trong khi quản gia tự động bật, quản gia sẽ chấp thuận. Người được nhận đổi họ thành Phạm và trở thành tộc nhân đầy đủ.
 
@@ -781,17 +813,31 @@ Mục tiêu là tạo áp lực chiến lược.
 
 ### Quy tắc lương thực đã chốt cho prototype
 
-Kho chung của gia tộc lưu riêng `fruit`, `meat`, `rice` và `fruitSeeds`. Mỗi thành viên còn sống cần mỗi tháng 1 hoa quả, 1 thịt và 1 gạo. Mức dự trữ đích của từng loại là `dân số sống × 12`; nếu giảm dưới `dân số sống × 6`, hệ thống tự bổ sung lại đến mức đích. Trade được bán đến, nhưng không thấp hơn, ngưỡng báo động 6 tháng.
+Kho dùng một tài nguyên macro `food`; một đơn vị đại diện trọn khẩu phần gạo, thịt, rau quả và đồ dự trữ cho một phàm nhân trong một tháng. Mỗi cảnh giới võ đạo tăng gấp đôi nhu cầu cá nhân: `1, 2, 4, 8...`. Mức dự trữ đích là `tổng nhu cầu tháng × 12`; dưới `tổng nhu cầu tháng × 6`, hệ thống mua chợ hướng về mức đích nếu còn tiền. Không theo dõi hạt giống thường hoặc từng thành phần bữa ăn.
 
-Mỗi nông dân tạo cả hoa quả, thịt và gạo mỗi tháng. Trồng hoa quả mất một tháng: 1 hạt tạo hoa quả đồng thời tạo lại 3 hạt giống. Thịt và gạo chưa có đầu vào riêng trong prototype; mô phỏng chăn nuôi, mùa vụ và chuỗi sản xuất sẽ được bổ sung sau.
+Mỗi farmer tạo trực tiếp `food`. Trader tay được bán xuống ngưỡng báo động 6 tháng; trader tự động giữ mức vận hành 12 tháng, hoặc 24 tháng dưới đường lối Võ bị. Một khẩu phần có giá cơ bản 3 tiền, tương đương tổng giá trị ba thành phần cũ; cứu trợ ngoài chợ giá 3,6 tiền.
+
+State dành sẵn `spiritFood`, khởi đầu bằng 0 và chưa có nguồn tạo trong MVP phàm tục. Khi vertical slice tiên lộ mở linh chủng/linh điền, năng lực nông vụ dư có thể được phân bổ tự động giữa `food` và `spiritFood`; food duy trì sinh tồn còn spirit food là tài nguyên khan hiếm cho tu luyện, hồi phục và đột phá. Linh chủng là unlock/modifier định danh, không trở lại thành kho hạt phải thao tác hằng tháng.
 
 ### Bonus chỉ số cho sản xuất
 
 Trade dùng giá cơ bản 1 tiền/đơn vị. Với Trí tuệ `I`, doanh thu nhân với `1 + max(0, I - 10) × 0.005`; ví dụ Trí tuệ 10 bán đúng giá, Trí tuệ 20 lãi thêm 5%. Bonus này không có trần.
 
-Trader tự bán hoa quả, thịt và gạo đến đúng ngưỡng báo động 6 tháng rồi dừng. Dự trữ đích vẫn là 12 tháng và hệ thống chỉ tự bổ sung khi kho giảm dưới 6 tháng. Vì vậy gia tộc có thể chuyển nhanh surplus thành tiền mà không bán cạn lương thực.
+Trader tự động chỉ bán `food` vượt dự trữ vận hành để tránh vòng lặp bán xuống 6 tháng rồi tháng sau mua cứu trợ về 12 tháng. Người chơi vẫn có quyền bán tay xuống ngưỡng báo động 6 tháng.
 
-Farm hoa quả dùng cùng công thức với Sức khỏe `H`, nhưng bonus được nhân hiệu suất: ×2 khi `H ≤ 50`, ×3 khi `50 < H ≤ 100`, và ×4 khi `H > 100`. Sản lượng một hạt được làm tròn về số quả nguyên gần nhất, tối thiểu 3 quả.
+Farm dùng Sức khỏe `H`; bonus được nhân hiệu suất: ×2 khi `H ≤ 50`, ×3 khi `50 < H ≤ 100`, và ×4 khi `H > 100`. Sản lượng được làm tròn về khẩu phần nguyên gần nhất, tối thiểu 3.
+
+### Truyền thừa nghề nghiệp gia tộc
+
+Gia tộc tích lũy ba track vĩnh viễn cấp 0–20: `agriculture` (Nông học), `commerce` (Thương đạo), `education` (Gia học). Mỗi track giữ `xp` tới cấp kế, `level` và `totalXp` để báo cáo xuyên các lần lên cấp. Ngưỡng kế tiếp là `round(120 × (level + 1)^1.5)`; EXP không decay và không bị tiêu.
+
+Chỉ kết quả thật tạo EXP: harvest food cho Nông học theo `1 + log2(yield / 3)`; giao dịch hoàn tất cho Thương đạo theo `min(10, 1 + log2(revenue / 3))`; mỗi student-month đã trả bằng cống hiến cho Gia học 1 EXP. Người hầu đóng góp như tộc nhân vì tri thức vận hành được gia tộc giữ lại; occupation rảnh không tạo EXP.
+
+- Nông học: +1,5% sản lượng/cấp; cấp 5 giảm 10% giá farmland/farm tools, cấp 10 giảm thêm 5% giá food cứu trợ.
+- Thương đạo: +1% doanh thu và -0,25% giá food cứu trợ/cấp; cấp 5 giảm 10% giá caravan, cấp 10 giảm 10% mọi support supply.
+- Gia học: +1,5% tốc độ học/cấp; mỗi 5 cấp thêm một chỗ/lớp, cấp 5 giảm 10% academy/books, cấp 10 rút ôn thi từ 3 xuống 2 tháng, cấp 15 tăng trần theo thầy thêm 5 điểm.
+
+Các bonus tăng tuyến tính rồi mới tham gia công thức sản xuất/dạy học để tránh lãi kép trực tiếp. Report advance hiển thị EXP/cấp của từng track và EXP mà mỗi nhân vật đóng góp.
 
 ---
 
@@ -1538,6 +1584,16 @@ function advanceOneMonth(
   };
 }
 ```
+
+### Quy tắc hiệu năng và báo cáo đã chốt cho prototype
+
+`execute(ADVANCE_TIME)` clone input đúng một lần để giữ command immutable, sau đó mutate working state cô lập trong toàn bộ khoảng advance. Không clone lại toàn bộ state mỗi ngày. Invariant được kiểm tra ở biên command; RNG và timeline vẫn chạy tuần tự để giữ determinism.
+
+Một timeline không chia theo nhân vật hoặc giai đoạn cho nhiều thread vì ngày sau phụ thuộc state/RNG ngày trước. Web client tương lai chạy nguyên simulation trong một worker để UI không bị block; soak nhiều seed hoặc preview nhiều nhánh độc lập mới dùng worker pool theo `hardwareConcurrency`, luôn chừa ít nhất một core cho UI/hệ điều hành.
+
+Mỗi advance tạo hai lớp report: tổng kết gia tộc (dân số, food, tiền, công đức, nhân sự, công trình, đường lối) và tổng kết từng người (đạt/mất, delta Trí–Sức–Võ–cống hiến, sản xuất, trade, lương, phúc lợi). CLI hiện report tổng hợp thay cho event spam và cho phép xem lại bằng `reports`.
+
+CLI `members` hiển thị bảng người sống và cây gia phả Unicode rút gọn. `members tree` bung toàn bộ, `members tree living` ẩn nhánh không còn hậu duệ sống, `members dead` giữ bảng người mất. Cây ghép hôn phối một dòng, gom con chung, tái dựng quan hệ vợ chồng lịch sử từ danh sách cha mẹ của con, dùng `visited` chống lặp và không đưa người hầu vào trước khi nhập tộc.
 
 ---
 

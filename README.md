@@ -8,18 +8,35 @@ This is the MVP for family management and martial progression, ready for the nex
 
 ## Implemented household rules
 
-- The shared warehouse keeps fruit, meat, rice, and fruit seeds. Every living person consumes one of each food per month.
-- The target reserve is one year of food for the current living population. When any food falls below six months, it is automatically restored to the one-year target.
-- A trader may sell food down to, but never below, the six-month alarm reserve.
-- A farmer produces fruit, meat, and rice each month. A fruit seed matures in one month into fruit and three replacement seeds; meat and rice do not require seeds in this prototype.
+- The household keeps one macro `food` reserve. One unit is a complete monthly ration for an ordinary living person; every martial rank doubles that person's demand (`1, 2, 4, 8...`). The future immortal-path economy already reserves a separate `spiritFood` balance.
+- The target reserve is one year of weighted food demand. When it falls below six months, the family buys back toward the one-year target if funds permit.
+- A farmer produces complete food rations. Automatic traders sell only above the normal twelve-month reserve (twenty-four under a martial policy), while a manual sale may go down to the six-month alarm reserve.
 - Newborn attributes start randomly from 1 to 10.
 - A teacher needs at least 40 Intelligence and 40 Health. Teaching always covers literature and martial training together, raising Intelligence and Martial Arts respectively. Teaching progresses at a base rate of one point per month and requires three months of exam preparation at each ten-point boundary. Farm raises Health and trade raises Intelligence at a base rate of one point per four months; work crossings take two additional months of practical experience instead of exam preparation.
 - A student's maximum for each taught attribute is that attribute of the teacher plus 10.
 - The first clan leader is the founder's son. Later succession prioritizes the living adult with the highest Intelligence; the martial champion becomes co-leader only when their Martial Arts score equals that Intelligence peak.
 - Trading revenue is multiplied by `1 + max(0, Intelligence - 10) × 0.005` (so Intelligence 20 earns 5% more). Fruit farming applies the same Health bonus at ×2 efficiency, ×3 above Health 50, and ×4 above Health 100.
-- Every trader automatically sells food down to, but never below, the six-month alarm reserve. Each unit has a base price of one money before the Intelligence bonus.
+- Every trader automatically sells surplus food. A complete ration has a base value of three money, preserving the value of the former three-part food basket, before the Intelligence bonus.
 - Normal starts with the low-level Phạm Gia Cơ Sở Quyền martial art. Practice is measured in days: 10 / 100 / 1,000 / 10,000 base practice points advance an art through Novice / Knowledgeable / Proficient / Expert, with difficulty multipliers ×1 / ×2 / ×4 / ×8.
 - Characters have contribution points: children begin with 120 education points, adults with 20. Farm earns one point per month, trade earns points from revenue, teaching transfers one point from student to teacher each month, and martial practice earns one point per day.
+- Productive work also builds permanent family expertise: Nông học from real food output, Thương đạo from completed sales, and Gia học from paid student-months. Expertise survives generations, has a rising XP curve and caps at level 20; idle job titles earn nothing.
+- Descendants aged 6–19 catch up at `2x + 5% per Gia học level + 10% per academy level` while below 65% of their parents/top-three earlier generations. At sixteen they automatically receive a small, strategy-aligned foundation and occupation. Martial practice is 25% faster only until the practitioner recovers the family's highest-ever martial rank; surpassing the ancestors remains normal speed.
+- Under full autonomy, annual welfare keeps the original contribution prices doubling by martial tier (`100, 200, 400...`). A member may redeem repeated claims while both personal points and the protected family welfare budget allow; claims are distributed round-robin and give diminishing health gains, with at most one martial gain per annual grant.
+- Martial families can establish branches: Body Tempering raises marriage frequency and permits a second spouse; Bone Strengthening can marry Body Tempering partners; Strongman and above add further, increasingly rare spouse slots. Extra spouses require a housing suite, and every marriage must leave twelve months of weighted food plus a safe treasury. Children with a Bone Strengthening-or-higher parent receive a bounded health/martial-talent foundation, never a free realm.
+- `housing` is unbounded while other projects cap at five: capacity is `60 + 10×min(level,5) + 15×max(level-5,0)`; after level five it represents branch compounds and adds two family suites per level.
+- Players may build Housing without a cap. Full autonomy builds only up to a conservative cap that rises with Agriculture and Commerce expertise; births pause when the family has no free housing or less than twelve months of food, preventing unattended population runaway.
+- The strongest living clan member projects **Võ uy**: each martial tier grants all farming and practice +25%, and natural death risk -25%, capped at -75%. The ordinary mortality curve is deliberately gentler after age 55, so food security and cultivation both have time to matter.
+- Every five living Body Tempering-or-higher members form one **Lực sĩ hộ tộc** level (max 5): each level gives all farming +12%, all natural death risk -9%, and Housing cost -12%. A Body Tempering farmer has enough physical output to cover their doubled ration before these group benefits.
+- **Gia vận an định** activates automatically when food lasts twelve months, housing has healthy slack, and servants are paid: descendants below 20 learn, work, and practice 20% faster; twenty-four months of food raises this to 40%. Each Lực sĩ level adds a further 5% youth growth. At sixteen, Education level 5/10 grants a bounded +2/+5 foundation in the chosen path, while the martial lineage adds up to three martial points without granting a realm.
+- A Body Tempering / Bone Strengthening / Strongman-or-higher teacher teaches both subjects at 2× / 4× / 8×, capped at 8×. Clan adults with 300 contribution points may keep one job while studying at 60%; 1,000 points gives full speed. They pay one personal contribution point per month, may keep only one class, and cannot teach while studying.
+- Martial bloodlines start with Body Tempering parents: their children receive Health +5 and Talent +1 at birth, train naturally from age ten, and reach the Body Tempering threshold at sixteen. Bone Strengthening and Strongman-or-higher parents raise this to `+12/+3` and `+20/+5`, with earlier/faster upbringing; they provide thresholds and training, never a free realm.
+- Under full martial autonomy, surplus treasury becomes a self-funding **Võ khố**. At surplus 300 / 1,000 / 3,000 it reinvests 2% / 4% / 6% of the surplus each month for body training ×1.5/×2/×3, practice ×1.5/×2/×2.5, faster retreats, and 22/14/7-day martial-art searches with progressively better odds and more concurrent scouts.
+- **Tộc học viện** invests 3% of surplus treasury each month under Full Autonomy into a chosen branch: Nông chính improves food, Dưỡng sinh improves youth growth and survival, and Võ học improves martial institutions. Its three tracks persist in saves.
+- Four specialist occupations turn spare adult capacity into permanent traditions: Scholar accelerates research, Physician improves survival and youth health, Trainer strengthens martial institutions, and Artisan makes infrastructure cheaper. Full Autonomy fills food needs first, then assigns bounded specialist quotas.
+- Martial descendants keep a small bloodline blessing; a separate capped probability can grant a **foundation** one realm below their strongest parent. It raises their childhood targets but never grants a martial rank for free.
+- At Hero (Hào Kiệt) and above, wealthy Full Martial autonomy can spend 12% / 16% / 20% of surplus on a single **Cầu đạo ngoại vực** journey. Intelligence, Luck, institutions and spend determine whether pilgrimage, expedition or rivalry yields insight, better training, or a bounded breakthrough-requirement discount.
+- Wealthy martial clans also enter a 180-day **Võ hội** every five years for prestige and bounded martial insight. Large autonomous clans establish up to five **chi tộc**: each costs 12% of surplus and contribution, then permanently adds 30 housing and 8% farm output.
+- Full autonomy also runs low-risk 90-day **Hành tẩu giang hồ**: high morality suppresses bandits, prosperity escorts trade, otherwise the clan contends for local influence. A five-year **Đại yến tế tổ** spends surplus on prestige, marriage opportunity and two years of youth blessing.
 
 ## Run
 
@@ -35,7 +52,11 @@ npm simulation:run --seed normal-001 --years 200
 npm run simulation:run -- --interactive --seed normal-001
 ```
 
-Gõ `help` trong CLI để xem các lệnh quản lý, save/load, người hầu, quản gia, dạy học, trade, võ học, bế quan, tìm bí kíp và `advance` theo tháng hoặc ngày.
+Gõ `help` trong CLI để xem các lệnh quản lý, save/load, người hầu, quản gia, dạy học, trade, võ học, bế quan, tìm bí kíp và `advance` theo tháng hoặc ngày. `members` in bảng người sống kèm cây gia phả rút gọn; `members tree`, `members tree living` và `members dead` mở các góc nhìn chuyên biệt.
+
+`advance` trả một tổng kết gia tộc rồi gom thay đổi theo từng người: mốc đạt/mất, chỉ số và cống hiến, sản xuất/trade, lương và phúc lợi. Gõ `reports` (hoặc `r`) để xem lại báo cáo advance gần nhất.
+
+Gõ `expertise` để xem cấp, EXP tới cấp kế và tổng EXP của Nông học, Thương đạo và Gia học.
 
 `assign-all farmer` hoặc `assign-all trader` gán toàn bộ thành viên đang sống vào nghề tương ứng.
 
@@ -45,22 +66,26 @@ Có ba mức ủy quyền:
 
 - `governance manual`: người chơi tự quyết; quản gia không tự phân công.
 - `governance assisted` (hoặc alias cũ `steward on`): người chơi đặt đường lối, quản gia lo farm/trade, giáo dục trẻ, luyện võ và đột phá; tộc trưởng, đồng tộc trưởng và quản gia không bị đổi nghề tự động.
-- `governance full`: tộc trưởng tự đánh giá và đổi đường lối mỗi ba tháng; quản gia được toàn quyền thực thi. Họ có thể đổi phân công cả tộc trưởng, nhận người hầu đủ điều kiện vào tộc, thuê người hầu khi thiếu nhân lực và cử người tìm võ học khi cần. Người chơi vẫn có thể dùng mọi lệnh thao tác cụ thể bất cứ lúc nào; lệnh đó có hiệu lực ngay, nhưng bot có thể sắp xếp lại trong chu kỳ tự động kế tiếp.
+- `governance full`: tộc trưởng tự đánh giá và đổi đường lối mỗi ba tháng; quản gia được toàn quyền thực thi. Họ có thể đổi phân công cả tộc trưởng, nhận người hầu đủ điều kiện vào tộc, lập kế hoạch lao động rồi thuê người hầu phù hợp khi thiếu năng lực farm/trade/giáo dục/võ bị, và cử người tìm võ học khi cần. Người chơi vẫn có thể dùng mọi lệnh thao tác cụ thể bất cứ lúc nào; lệnh đó có hiệu lực ngay, nhưng bot có thể sắp xếp lại trong chu kỳ tự động kế tiếp.
 
 Ở Thủ công/Hỗ trợ, đặt đường lối bằng `strategy survival|prosperity|education|martial`. Ở Toàn quyền, lệnh này bị khóa vì tộc trưởng tự quyết theo kho, trẻ cần học, ngân quỹ và nền tảng võ đạo. Đường lối tương ứng tăng 10% hiệu suất farm / trade / dạy học / thực hành võ; năng lực lãnh đạo của tộc trưởng tăng thêm 5% mỗi 20 Trí tuệ. Gõ `decisions` để xem nhật ký các quyết định lớn của tộc trưởng và quản gia, không phải bảng chọn hướng.
 
-Người hầu được tuyển bằng `hire <1-10>`: giá càng cao thì Trí tuệ/Sức khỏe khởi điểm càng cao, lương là 1 tiền/tháng. Nợ hai tháng lương thì họ tự rời đi. Sau 30 năm, người hầu có thể xin vào làm tộc nhân; dùng `requests`, `accept-servant <id>` hoặc `reject-servant <id>` để xử lý. Nếu chờ qua một tháng và quản gia tự động đang bật, quản gia sẽ nhận họ vào tộc.
+Người hầu được tuyển bằng `hire <1-10>`: giá càng cao thì người trưởng thành được tuyển càng có kinh nghiệm và chỉ số tốt, lương là 1 tiền/tháng. Nợ hai tháng lương thì họ tự rời đi. Toàn quyền thuê tối đa từng người sau mỗi sáu tháng, tuân theo sức chứa nhà ở, tỷ lệ người hầu và quỹ đủ cho giá tuyển, khẩu phần cùng một năm lương. Sau 30 năm, người hầu có thể xin vào làm tộc nhân; dùng `requests`, `accept-servant <id>` hoặc `reject-servant <id>` để xử lý. Nếu chờ qua một tháng và quản gia tự động đang bật, quản gia sẽ nhận họ vào tộc.
 
 ## Công đức và đầu tư
 
 70% cống hiến kiếm được thuộc về cá nhân, 30% vào công đức gia tộc. Khi qua đời, một nửa phần cống hiến có thể thừa kế chia cho con/phối ngẫu, nửa còn lại nhập công đức gia tộc; trợ cấp học 120 điểm của trẻ không được thừa kế. Công đức gia tộc tự trả học phí khi trẻ hết trợ cấp.
 
-Tiền có thể đầu tư qua `build <công-trình>` (tối đa cấp 5): `farmland` tăng farm, `caravan` tăng trade, `academy` tăng sức chứa lớp, `training_ground` tăng thực hành võ, `housing` tăng giới hạn nhân khẩu, `clinic` giảm nguy cơ chết. Dùng `projects` để xem. Toàn quyền tự đầu tư mỗi ba tháng theo đường lối, nhưng luôn giữ quỹ trả lương và 20 tiền dự phòng.
+Tiền có thể đầu tư qua `build <công-trình>`: `farmland`, `caravan`, `academy`, `training_ground`, `housing`, `clinic` (tối đa cấp 5) và `martial_hall`/Võ đường (tối đa cấp 3; cần Võ trường cấp 2 và một Luyện Thân). Võ đường mở đường cho `asset`: Mộc nhân trận, Dược thất và Tàng thư võ học. Dùng `projects` và `research` để xem. Toàn quyền tự đầu tư mỗi ba tháng theo đường lối, nhưng luôn giữ quỹ trả lương và 20 tiền dự phòng.
 
-Thực phẩm không còn tự sinh miễn phí: khi một loại xuống dưới sáu tháng, gia tộc tự mua chợ lên một năm với giá 1.2 tiền/đơn vị nếu ngân quỹ cho phép. Quỹ an toàn của Toàn quyền tăng theo dân số, tiền ăn sáu tháng và lương người hầu. Có thể mua vật tư tháng bằng `supply medicine|books|training_gear|farm_tools`; chúng lần lượt giảm tử vong, tăng học, tăng luyện võ và tăng farm. Toàn quyền tự mua vật tư khớp đường lối nếu vẫn vượt quỹ an toàn.
+Nông học tăng 1,5% sản lượng/cấp; Thương đạo tăng 1% doanh thu/cấp và giảm 0,25% giá cứu trợ/cấp; Gia học tăng 1,5% tốc độ học/cấp. Cấp 5 giảm giá 10% cho công trình và vật tư đúng ngành, đồng thời Gia học tăng sức chứa lớp; Thương đạo cấp 10 giảm thêm 10% giá mọi vật tư, Gia học cấp 10 rút ôn thi từ ba xuống hai tháng, Nông học cấp 10 giảm thêm 5% giá cứu trợ, và Gia học cấp 15 tăng trần học theo thầy thêm 5 điểm.
+
+Thực phẩm không còn tự sinh miễn phí: khi kho xuống dưới sáu tháng, gia tộc tự mua chợ lên một năm với giá 3.6 tiền/khẩu phần nếu ngân quỹ cho phép. Quỹ an toàn của Toàn quyền tăng theo dân số, tiền ăn sáu tháng và lương người hầu. Có thể mua vật tư tháng bằng `supply medicine|books|training_gear|farm_tools`; chúng lần lượt giảm tử vong, tăng học, tăng luyện võ và tăng farm. Toàn quyền tự mua vật tư khớp đường lối nếu vẫn vượt quỹ an toàn.
 
 Toàn quyền còn có ngân sách phúc lợi hằng năm: tiêu 10%, 20% hoặc 30% phần tiền vượt quỹ an toàn tùy mức giàu. Người có đủ cống hiến được nhận bồi bổ; cảnh giới càng cao càng cần nhiều cống hiến nhưng nhận tỷ trọng lớn hơn để tăng Sức khỏe và hỗ trợ Võ thuật. Tiền bị tiêu thực sự, không bao giờ chạm quỹ an toàn.
 
 CLI lưu/đọc một run bằng `save <tên-file>` và `load <tên-file>`; file được đặt trong thư mục `saves/`.
 
 The simulation core is framework-free and can later be used by web, desktop, or CLI applications.
+
+Long advances clone the command input once and mutate an isolated working state, instead of cloning the whole family tree every simulated day. Independent seeds can later be distributed across a worker pool; a single deterministic timeline remains sequential.

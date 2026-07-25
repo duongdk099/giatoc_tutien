@@ -8,13 +8,16 @@ export const familyId = (value: string) => value as FamilyId;
 
 export type Gender = "male" | "female";
 export type CharacterStatus = "alive" | "dead" | "departed";
-export type FoodResource = "fruit" | "meat" | "rice";
-export type Occupation = "farmer" | "teacher" | "trader";
-export type OccupationAssignmentSource = "manual" | "steward";
+export type Occupation = "farmer" | "teacher" | "trader" | "scholar" | "physician" | "trainer" | "artisan" | "cultivator";
+export type OccupationAssignmentSource = "manual" | "steward" | "upbringing";
 /** How much authority the player delegates to the leader and steward. */
 export type GovernanceMode = "manual" | "assisted" | "full_autonomy";
 export type FamilyStrategy = "survival" | "prosperity" | "education" | "martial";
-export type FamilyProjectId = "farmland" | "caravan" | "academy" | "training_ground" | "housing" | "clinic";
+export type FamilyExpertiseId = "agriculture" | "commerce" | "education";
+export type FamilyVocationalId = "scholarship" | "wellness" | "martial_instruction" | "craftsmanship";
+export type FamilyProjectId = "farmland" | "caravan" | "academy" | "training_ground" | "martial_hall" | "housing" | "clinic";
+export type FamilyResearchId = "agriculture" | "wellness" | "martial";
+export type FamilyAssetId = "wooden_training_array" | "medicine_chamber" | "martial_library";
 export type SupportSupplyId = "medicine" | "books" | "training_gear" | "farm_tools" | "body_tonics";
 export type MartialArtDifficulty = "easy" | "medium" | "hard" | "brutal";
 export type MartialArtStage = "untrained" | "novice" | "knowledgeable" | "proficient" | "expert";
@@ -89,6 +92,8 @@ export interface CharacterState {
   traits: string[];
   parents: CharacterId[];
   children: CharacterId[];
+  /** All current active spouses. spouseId remains as a legacy primary-spouse alias for old clients. */
+  spouseIds: CharacterId[];
   spouseId?: CharacterId;
   occupation?: Occupation;
   occupationSource?: OccupationAssignmentSource;
@@ -101,7 +106,9 @@ export interface CharacterState {
   martialRank: MartialRank;
   martialTrainingArtId?: string;
   martialRetreat?: { targetRank: MartialRank; remainingDays: number };
-  martialSearch?: { remainingDays: number };
+  martialSearch?: { remainingDays: number; treasuryLevel?: number };
+  /** A macro off-site journey for high-rank martial artists. */
+  martialJourney?: { kind: "pilgrimage" | "expedition" | "rivalry"; remainingDays: number; expense: number; quality: number };
   bodyTraining?: boolean;
   healthConditions: HealthCondition[];
   status: CharacterStatus;
@@ -126,6 +133,8 @@ export interface MartialArtDefinition {
   name: string;
   difficulty: MartialArtDifficulty;
   description: string;
+  /** A discovered manual enriches the clan library even when nobody practices it directly. */
+  heritage?: "body" | "technique" | "breakthrough" | "inheritance";
 }
 
 export interface MartialArtProgress {
@@ -142,16 +151,11 @@ export interface ServantEmployment {
   citizenshipRequestedAtMonth?: number;
 }
 
-export interface SharedWarehouseState {
-  fruit: number;
-  meat: number;
-  rice: number;
-  fruitSeeds: number;
-}
-
 export interface TeachingAssignment {
   teacherId: CharacterId;
   studentId: CharacterId;
+  /** Adults who earned this privilege keep their day job and pay personal contribution points each month. */
+  concurrentWorkMultiplier?: number;
   /** Months of exam preparation for each attribute before crossing a multiple of ten. */
   literatureProgress: number;
   martialProgress: number;
@@ -175,19 +179,47 @@ export interface FamilyState {
   activeStrategy: FamilyStrategy;
   /** A bounded, player-visible record of autonomous decisions. */
   decisionLog: FamilyDecision[];
+  /** Permanent institutional knowledge accumulated through productive work across generations. */
+  expertise: Record<FamilyExpertiseId, FamilyExpertiseTrackState>;
+  /** Long-term institutional traditions built by specialist occupations. */
+  vocationalTraditions: Record<FamilyVocationalId, FamilyExpertiseTrackState>;
+  /** Milestones that remain useful after the people who established them have died. */
+  lineage: { highestMartialRank: MartialRank };
   contributionTreasury: number;
   projects: Record<FamilyProjectId, number>;
   activeSupplies: Partial<Record<SupportSupplyId, number>>;
+  research: { active?: FamilyResearchId; tracks: Record<FamilyResearchId, { xp: number; totalXp: number; level: number }> };
+  assets: Partial<Record<FamilyAssetId, true>>;
+  /** Settled branch estates that permanently expand the clan's economic base. */
+  branchEstates: number;
+  martialTournament?: { remainingDays: number; expense: number; quality: number; participantIds: CharacterId[] };
+  lastMartialTournamentMonth?: number;
+  jianghuExpedition?: { kind: "suppress_bandits" | "contend" | "escort"; remainingDays: number; expense: number; quality: number; participantIds: CharacterId[] };
+  lastJianghuExpeditionMonth?: number;
+  ceremonyUntilMonth?: number;
+  lastCeremonyMonth?: number;
   reputation: number;
   prestige: number;
   morality: number;
   treasury: number;
+  /** Ordinary household rations. One unit feeds one ordinary living person for one month. */
   food: number;
-  warehouse: SharedWarehouseState;
+  /** Cultivation-grade provisions. Dormant until the immortal-path module unlocks production and allocation. */
+  spiritFood: number;
+  /** Prevents autonomous hiring from reacting repeatedly to a transient monthly labor gap. */
+  lastServantHireMonth?: number;
   medicine: number;
   influence: number;
   information: number;
   flags: Record<string, boolean>;
+}
+
+export interface FamilyExpertiseTrackState {
+  /** Progress retained toward the next level. */
+  xp: number;
+  level: number;
+  /** Lifetime total used for reports even when level-ups consume progress XP. */
+  totalXp: number;
 }
 
 export interface FamilyDecision {
@@ -210,6 +242,15 @@ export interface HistoryEntry {
   importance: 1 | 2 | 3 | 4 | 5;
 }
 
+export interface MarriageState {
+  id: string;
+  spouseIds: [CharacterId, CharacterId];
+  startedAtMonth: number;
+  /** An additional household suite is required for this marriage. */
+  requiresFamilySuite: boolean;
+  endedAtMonth?: number;
+}
+
 export interface GameState {
   meta: GameMetaState;
   clock: GameClockState;
@@ -217,6 +258,7 @@ export interface GameState {
   playerFamilyId: FamilyId;
   families: Record<FamilyId, FamilyState>;
   characters: Record<CharacterId, CharacterState>;
+  marriages: MarriageState[];
   history: HistoryEntry[];
   teachingAssignments: TeachingAssignment[];
   martialArts: Record<string, MartialArtDefinition>;
@@ -243,6 +285,8 @@ export type GameCommand =
   | { type: "SET_GOVERNANCE_MODE"; mode: GovernanceMode }
   | { type: "SET_FAMILY_STRATEGY"; strategy: FamilyStrategy }
   | { type: "BUILD_FAMILY_PROJECT"; projectId: FamilyProjectId }
+  | { type: "SET_RESEARCH_FOCUS"; researchId: FamilyResearchId }
+  | { type: "BUY_FAMILY_ASSET"; assetId: FamilyAssetId }
   | { type: "BUY_SUPPORT_SUPPLY"; supplyId: SupportSupplyId; characterId?: CharacterId }
   | { type: "HIRE_SERVANT"; price: number }
   | { type: "DECIDE_SERVANT_CITIZENSHIP"; characterId: CharacterId; accept: boolean }
@@ -251,7 +295,7 @@ export type GameCommand =
   | { type: "SEARCH_MARTIAL_ART"; characterId: CharacterId }
   | { type: "START_TEACHING"; teacherId: CharacterId; studentId: CharacterId }
   | { type: "STOP_TEACHING"; studentId: CharacterId }
-  | { type: "SELL_FOOD"; characterId: CharacterId; resource: FoodResource; amount: number };
+  | { type: "SELL_FOOD"; characterId: CharacterId; amount: number };
 
 export interface GameReport {
   title: string;

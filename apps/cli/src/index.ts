@@ -2,8 +2,9 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { characterId, type CharacterId, type GameState } from "../../../packages/domain-common/src/index.js";
+import { characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation } from "../../../packages/domain-common/src/index.js";
 import { createGame, execute, loadSave, serializeSave } from "../../../packages/simulation-core/src/index.js";
+import { renderFamilyTree } from "./genealogy.js";
 
 function argument(name: string, fallback: string): string {
   const index = process.argv.indexOf(name);
@@ -23,9 +24,30 @@ function nameOf(state: GameState, id: CharacterId): string {
   const person = state.characters[id];
   return person ? `${person.identity.familyName} ${person.identity.firstName}` : String(id);
 }
+const FOOD_RANK_ORDER = ["ordinary", "body_tempering", "bone_strengthening", "strongman", "hero", "national_champion", "grandmaster", "great_grandmaster", "martial_saint", "human_immortal"];
+function bodyCorps(state: GameState): { members: number; level: number } { const members = people(state).filter(person => FOOD_RANK_ORDER.indexOf(person.martialRank) >= 1).length; return { members, level: Math.min(5, Math.floor(members / 5)) }; }
+function monthlyFoodDemand(state: GameState): number {
+  return people(state).reduce((sum, person) => sum + (2 ** Math.max(0, FOOD_RANK_ORDER.indexOf(person.martialRank))), 0);
+}
+function housingCapacity(state: GameState): number { const level = state.families[state.playerFamilyId].projects.housing; return 60 + 10 * Math.min(level, 5) + 15 * Math.max(0, level - 5); }
+function familySuiteCapacity(state: GameState): number { const level = state.families[state.playerFamilyId].projects.housing; return level <= 5 ? level : 5 + (level - 5) * 2; }
+function familySuiteUsage(state: GameState): number { return state.marriages.filter(marriage => !marriage.endedAtMonth && marriage.requiresFamilySuite).length; }
 function foodMonths(state: GameState, amount: number): string {
-  const population = people(state).length;
-  return population === 0 ? "0" : (amount / population).toFixed(1);
+  const demand = monthlyFoodDemand(state);
+  return demand === 0 ? "0" : (amount / demand).toFixed(1);
+}
+function giaVanBonus(state: GameState): number {
+  const family = state.families[state.playerFamilyId]; const members = people(state); const slack = housingCapacity(state) - members.length;
+  const housingSecure = slack >= Math.max(5, Math.ceil(housingCapacity(state) * .1));
+  const wagesSecure = members.every(person => person.householdRole !== "servant" || (person.servantEmployment?.unpaidWageMonths ?? 0) === 0);
+  if (!housingSecure || !wagesSecure || Number(foodMonths(state, family.food)) < 12) return 0;
+  return Number(foodMonths(state, family.food)) >= 24 ? 40 : 20;
+}
+function martialTreasuryLevel(state: GameState): number {
+  const family = state.families[state.playerFamilyId]; if (family.governanceMode !== "full_autonomy" || family.activeStrategy !== "martial") return 0;
+  const servants = people(state).filter(person => person.householdRole === "servant").length;
+  const surplus = family.treasury - (monthlyFoodDemand(state) * 18 + servants * 12 + 20);
+  return surplus >= 3000 ? 3 : surplus >= 1000 ? 2 : surplus >= 300 ? 1 : 0;
 }
 function governanceName(mode: GameState["families"][GameState["playerFamilyId"]]["governanceMode"]): string {
   return ({ manual: "Thủ công", assisted: "Hỗ trợ", full_autonomy: "Toàn quyền" } as const)[mode] ?? "Thủ công";
@@ -35,48 +57,79 @@ function strategyName(strategy: GameState["families"][GameState["playerFamilyId"
 }
 function printStatus(state: GameState): void {
   const family = state.families[state.playerFamilyId];
-  const reserve = people(state).length * 12;
+  const demand = monthlyFoodDemand(state); const reserve = demand * 12;
   console.log(`\nNăm ${state.clock.year}, tháng ${state.clock.month}, ngày ${state.clock.day} · ${people(state).length} người sống · ngân quỹ ${number(family.treasury)}`);
   console.log(`Tộc trưởng: ${nameOf(state, family.leaderId)}${family.coLeaderId ? ` · Đồng tộc trưởng: ${nameOf(state, family.coLeaderId)}` : ""}`);
   console.log(`Quản trị: ${governanceName(family.governanceMode)} · Đường lối: ${strategyName(family.activeStrategy)}${family.stewardId ? ` · Quản gia: ${nameOf(state, family.stewardId)}${family.coStewardId ? ` · Đồng quản gia: ${nameOf(state, family.coStewardId)}` : ""}` : ""}`);
   const rankPower = ["ordinary", "body_tempering", "bone_strengthening", "strongman", "hero", "national_champion", "grandmaster", "great_grandmaster", "martial_saint"];
   const pillar = people(state).sort((a, b) => rankPower.indexOf(b.martialRank) - rankPower.indexOf(a.martialRank) || b.skills.martialArts - a.skills.martialArts)[0];
-  if (pillar && pillar.martialRank !== "ordinary") { const tier = rankPower.indexOf(pillar.martialRank); console.log(`Võ uy: ${rankName(pillar.martialRank)} — ${nameOf(state, pillar.id)} · Farm +${tier * 5}% · Tử vong tự nhiên -${tier * 5}% · Luyện võ +${tier * 5}%`); }
-  console.log(`Kho chung (mục tiêu mỗi loại: ${reserve}, tức 12 tháng):`);
-  console.log(`  hoa quả ${family.warehouse.fruit} (${foodMonths(state, family.warehouse.fruit)} tháng) | thịt ${family.warehouse.meat} (${foodMonths(state, family.warehouse.meat)} tháng) | gạo ${family.warehouse.rice} (${foodMonths(state, family.warehouse.rice)} tháng) | hạt ${family.warehouse.fruitSeeds}`);
+  if (pillar && pillar.martialRank !== "ordinary") { const tier = rankPower.indexOf(pillar.martialRank); const deathReduction = Math.min(75, tier * 25); console.log(`Võ uy: ${rankName(pillar.martialRank)} — ${nameOf(state, pillar.id)} · Farm +${tier * 25}% · Tử vong tự nhiên -${deathReduction}% · Luyện võ +${tier * 25}%`); }
+  console.log(`Kho lương thực: ${number(family.food)} khẩu phần (${foodMonths(state, family.food)} tháng; nhu cầu ${demand}/tháng, mục tiêu ${reserve}).${family.spiritFood > 0 ? ` Linh thực: ${number(family.spiritFood)}.` : ""}`);
+  console.log(`Nhà ở: cấp ${family.projects.housing} · sức chứa ${people(state).length}/${housingCapacity(state)} · gia thất ${familySuiteUsage(state)}/${familySuiteCapacity(state)}.`);
+  if (family.branchEstates) console.log(`Chi tộc: ${family.branchEstates}/5 · Housing +${family.branchEstates * 30} · Farm +${family.branchEstates * 8}%.`);
+  const corps = bodyCorps(state); if (corps.members) console.log(`Lực sĩ hộ tộc: ${corps.members} người · cấp ${corps.level}/5 · Farm +${corps.level * 12}% · Tử vong toàn tộc -${corps.level * 9}% · Housing -${corps.level * 12}%.`);
+  const giaVan = giaVanBonus(state); if (giaVan) console.log(`Gia vận an định: food đủ, nhà còn chỗ, không nợ lương · hậu bối dưới 20 tuổi học/làm/luyện +${giaVan}%${corps.level ? ` và dưỡng mạch Lực sĩ +${corps.level * 5}%` : ""}.`);
+  const martialTreasury = martialTreasuryLevel(state); if (martialTreasury) console.log(`Võ khố: cấp ${martialTreasury}/3 · luyện thân ×${[1, 1.5, 2, 3][martialTreasury]} · luyện võ ×${1 + martialTreasury * .5} · tìm võ ${[30, 22, 14, 7][martialTreasury]} ngày.`);
+  if (family.martialTournament) console.log(`Võ hội: đang diễn ra · còn ${family.martialTournament.remainingDays} ngày · ${family.martialTournament.participantIds.length} võ giả tham dự.`);
+  if (family.jianghuExpedition) console.log(`Hành tẩu giang hồ: ${family.jianghuExpedition.kind === "suppress_bandits" ? "trừ phỉ" : family.jianghuExpedition.kind === "escort" ? "hộ tống" : "tranh bá"} · còn ${family.jianghuExpedition.remainingDays} ngày.`);
+  if (family.ceremonyUntilMonth !== undefined && state.clock.totalMonths <= family.ceremonyUntilMonth) console.log(`Đại yến tế tổ: phúc khí còn hiệu lực ${family.ceremonyUntilMonth - state.clock.totalMonths} tháng.`);
+  console.log(`Truyền thừa: Nông học cấp ${family.expertise.agriculture.level} · Thương đạo cấp ${family.expertise.commerce.level} · Gia học cấp ${family.expertise.education.level} · Võ mạch ${rankName(family.lineage.highestMartialRank)}.`);
   console.log(`Dạy học: ${state.teachingAssignments.length} | Việc cần xử lý: ${tasks(state).length}.`);
 }
-function printMembers(state: GameState, includeDead = false): void {
-  console.log("\nID                 Tên                 Tuổi  Trí  Sức  Võ   Cảnh giới       Cống hiến  Chức danh  Thân phận");
-  const listed = includeDead ? Object.values(state.characters).filter(person => person.status === "dead") : people(state);
-  console.log(includeDead ? "\nNgười đã mất:" : "\nNgười đang sống:");
-  for (const person of listed) {
-    const years = Math.floor((state.clock.totalMonths - person.identity.birthMonth) / 12);
-    const role = person.householdRole === "servant" ? `hầu (${person.servantEmployment?.unpaidWageMonths ?? 0}/2 nợ)` : "tộc nhân";
-    console.log(`${String(person.id).padEnd(18)} ${`${person.identity.familyName} ${person.identity.firstName}`.padEnd(19)} ${String(years).padStart(3)}  ${String(person.attributes.intelligence).padStart(3)}  ${String(person.attributes.health).padStart(3)}  ${String(person.skills.martialArts).padStart(3)}  ${rankName(person.martialRank).padEnd(15)} ${number(person.contributionPoints).padStart(9)}  ${(person.occupation ?? "-").padEnd(10)} ${role}`);
-  }
-  console.log("\nGia phả (cha mẹ · phối ngẫu · con cái):");
-  for (const person of listed) {
-    const parents = person.parents.length ? person.parents.map(id => nameOf(state, id)).join(", ") : "—";
-    const spouse = person.spouseId ? nameOf(state, person.spouseId) : "—";
-    const children = person.children.length ? person.children.map(id => nameOf(state, id)).join(", ") : "—";
-    console.log(`- ${nameOf(state, person.id)}: cha mẹ: ${parents}; phối ngẫu: ${spouse}; con: ${children}.`);
-  }
+function clip(value: string, width: number): string { return value.length <= width ? value.padEnd(width) : `${value.slice(0, Math.max(0, width - 1))}…`; }
+function occupationName(occupation: Occupation | undefined): string { const names: Record<Occupation, string> = { farmer: "Nông vụ", trader: "Thương vụ", teacher: "Gia sư", scholar: "Học giả", physician: "Dược sư", trainer: "Võ sư", artisan: "Thợ công", cultivator: "Tu luyện" }; return occupation ? names[occupation] : "Nội vụ"; }
+function memberNote(state: GameState, person: CharacterState): string {
+  const family = state.families[state.playerFamilyId]; const tags: string[] = [];
+  if (person.id === family.leaderId) tags.push("Tộc trưởng"); if (person.id === family.coLeaderId) tags.push("Đồng chủ"); if (person.id === family.stewardId) tags.push("Quản gia");
+  if (person.martialRetreat) tags.push("Bế quan"); else if (person.martialJourney) tags.push("Cầu đạo"); else if (person.householdRole === "servant") tags.push("Người hầu");
+  return tags.join(" · ") || "—";
 }
+function printMemberTable(state: GameState, includeDead = false): void {
+  const listed = (includeDead ? Object.values(state.characters).filter(person => person.status === "dead") : people(state))
+    .sort((a, b) => Number(a.householdRole === "servant") - Number(b.householdRole === "servant") || b.identity.generation - a.identity.generation || a.identity.birthMonth - b.identity.birthMonth);
+  const clan = listed.filter(person => person.householdRole === "clan_member").length; const servants = listed.length - clan;
+  const martial = listed.filter(person => person.martialRank !== "ordinary").length;
+  console.log(`\n${includeDead ? "TỘC NHÂN ĐÃ KHUẤT" : "NHÂN KHẨU PHẠM GIA"} · ${listed.length} người | ${clan} tộc nhân | ${servants} người hầu | ${martial} võ giả`);
+  console.log("ID             Tên                  Tuổi  Cảnh giới      Trí/Sức/Võ  Nhiệm vụ      Ghi chú");
+  console.log("─".repeat(104));
+  for (const person of listed) {
+    const years = Math.max(0, Math.floor(((person.identity.deathMonth ?? state.clock.totalMonths) - person.identity.birthMonth) / 12));
+    const stats = `${person.attributes.intelligence}/${person.attributes.health}/${person.skills.martialArts}`;
+    console.log(`${clip(String(person.id), 14)} ${clip(`${person.identity.familyName} ${person.identity.firstName}`, 20)} ${String(years).padStart(4)}  ${clip(rankName(person.martialRank), 14)} ${clip(stats, 11)}  ${clip(occupationName(person.occupation), 13)} ${clip(memberNote(state, person), 20)}`);
+  }
+  if (!includeDead) console.log("Dùng `member <id>` để xem sâu · `members tree` để xem gia phả đầy đủ.");
+}
+function printFamilyTree(state: GameState, livingOnly = false, compact = false): void {
+  console.log(`\n${renderFamilyTree(state, { livingOnly, maxDepth: compact ? 4 : undefined }).join("\n")}`);
+}
+function printMembers(state: GameState): void { printMemberTable(state); }
 function printHistory(state: GameState): void {
   console.log("\nBiên niên sử gần đây:");
   for (const entry of state.history.slice(-15)) console.log(`- Năm ${Math.floor(entry.month / 12) + 1}: ${entry.description}`);
 }
+let latestReports: GameReport[] = [];
+function printGameReports(reports: GameReport[]): void {
+  if (!reports.length) { console.log("Chưa có báo cáo advance."); return; }
+  for (const report of reports) {
+    console.log(`\n${report.title}`);
+    for (const line of report.lines) console.log(`- ${line}`);
+  }
+}
 function printMartialArts(state: GameState): void {
   console.log("\nVõ học gia tộc:");
-  for (const art of Object.values(state.martialArts)) console.log(`- ${art.id}: ${art.name} (${art.difficulty}) — ${art.description}`);
+  const heritageName: Record<string, string> = { body: "Luyện thể", technique: "Chiến kỹ", breakthrough: "Phá cảnh", inheritance: "Truyền thừa" };
+  const heritageCount: Record<string, number> = { body: 0, technique: 0, breakthrough: 0, inheritance: 0 };
+  for (const art of Object.values(state.martialArts)) { if (art.heritage) heritageCount[art.heritage] += 1; console.log(`- ${art.id}: ${art.name} (${art.difficulty}${art.heritage ? ` · ${heritageName[art.heritage]}` : ""}) — ${art.description}`); }
+  const capped = (id: string) => Math.min(3, heritageCount[id]);
+  if (Object.values(heritageCount).some(count => count > 0)) console.log(`Võ khố truyền thừa: Luyện thân +${capped("body") * 12}% · Luyện võ +${capped("technique") * 12}% · Phá cảnh -${capped("breakthrough") * 8}% yêu cầu · Hậu bối luyện võ +${capped("inheritance") * 10}% (mỗi nhánh tối đa 3 bí kíp).`);
   console.log("\nTiến độ võ đạo:");
   for (const person of people(state)) {
     const arts = Object.values(person.martialArtProgress).map(progress => `${progress.artId}: ${progress.stage} (${progress.practicePoints})`).join(" | ") || "chưa học";
     const next = nextRank(person);
     const target = next ? `→ ${next[1]}: Võ ${person.skills.martialArts}/${next[2]}, Sức ${person.attributes.health}/${next[3]}` : "đã tới đỉnh võ đạo";
     const retreat = person.martialRetreat ? ` | bế quan ${person.martialRetreat.remainingDays} ngày` : "";
-    console.log(`- ${nameOf(state, person.id)} — ${rankName(person.martialRank)}${retreat}\n  ${target}\n  ${arts}`);
+    const journey = person.martialJourney ? ` | ${person.martialJourney.kind === "pilgrimage" ? "cầu học" : person.martialJourney.kind === "rivalry" ? "địch luyện" : "lịch luyện"} ${person.martialJourney.remainingDays} ngày` : "";
+    console.log(`- ${nameOf(state, person.id)} — ${rankName(person.martialRank)}${retreat}${journey}\n  ${target}\n  ${arts}`);
   }
 }
 function tasks(state: GameState): string[] {
@@ -88,14 +141,24 @@ function tasks(state: GameState): string[] {
     const hasArt = requirement && Object.values(person.martialArtProgress).some(progress => state.martialArts[progress.artId]?.difficulty === requirement[0] && ART_STAGE_ORDER.indexOf(progress.stage) >= ART_STAGE_ORDER.indexOf(requirement[1]));
     if (!person.martialRetreat && next && person.skills.martialArts >= next[2] && person.attributes.health >= next[3] && hasArt) result.push(`${nameOf(state, person.id)} có thể đột phá ${next[1]}: breakthrough ${person.id}`);
   }
-  for (const [label, amount] of [["hoa quả", family.warehouse.fruit], ["thịt", family.warehouse.meat], ["gạo", family.warehouse.rice]] as const) if (Number(foodMonths(state, amount)) < 6) result.push(`Kho ${label} dưới báo động 6 tháng.`);
+  if (Number(foodMonths(state, family.food)) < 6) result.push("Kho lương thực dưới báo động 6 tháng.");
   return result;
 }
 function printTasks(state: GameState): void { const items = tasks(state); console.log("\nViệc cần xử lý:"); if (!items.length) console.log("- Không có việc khẩn."); else for (const item of items) console.log(`- ${item}`); }
-function printEconomy(state: GameState): void { const f = state.families[state.playerFamilyId]; console.log(`\nKinh tế\nTiền: ${number(f.treasury)} | Công đức gia tộc: ${number(f.contributionTreasury)}\nKho: quả ${number(f.warehouse.fruit)} | thịt ${number(f.warehouse.meat)} | gạo ${number(f.warehouse.rice)} | hạt ${number(f.warehouse.fruitSeeds)}\nNgười hầu: ${people(state).filter(p => p.householdRole === "servant").length} (lương tối thiểu/tháng: ${people(state).filter(p => p.householdRole === "servant").length})`); }
-function printProjects(state: GameState): void { const f = state.families[state.playerFamilyId]; console.log("\nCông trình gia tộc:"); for (const [id, level] of Object.entries(f.projects)) console.log(`- ${id}: cấp ${level}/5`); }
-function printWork(state: GameState): void { console.log("\nPhân công:"); for (const key of ["farmer", "trader", "teacher"] as const) console.log(`- ${key}: ${people(state).filter(p => p.occupation === key && !p.martialTrainingArtId).map(p => nameOf(state, p.id)).join(", ") || "—"}`); console.log(`- Luyện võ: ${people(state).filter(p => p.martialTrainingArtId).map(p => nameOf(state, p.id)).join(", ") || "—"}`); }
+function printEconomy(state: GameState): void { const f = state.families[state.playerFamilyId]; console.log(`\nKinh tế\nTiền: ${number(f.treasury)} | Công đức gia tộc: ${number(f.contributionTreasury)}\nLương thực: ${number(f.food)} (${foodMonths(state, f.food)} tháng; dùng ${monthlyFoodDemand(state)}/tháng) | Linh thực: ${number(f.spiritFood)}\nNgười hầu: ${people(state).filter(p => p.householdRole === "servant").length} (lương tối thiểu/tháng: ${people(state).filter(p => p.householdRole === "servant").length})`); }
+function printProjects(state: GameState): void { const f = state.families[state.playerFamilyId]; const names: Record<string, string> = { training_ground: "Võ trường", martial_hall: "Võ đường" }; console.log("\nCông trình gia tộc:"); for (const [id, level] of Object.entries(f.projects)) console.log(`- ${names[id] ?? id}: cấp ${level}${id === "housing" ? ` (không giới hạn · ${housingCapacity(state)} chỗ, ${familySuiteCapacity(state)} gia thất)` : id === "martial_hall" ? "/3" : "/5"}`); }
+function printResearch(state: GameState): void { const research = state.families[state.playerFamilyId].research; const names = { agriculture: "Nông chính", wellness: "Dưỡng sinh", martial: "Võ học" }; console.log("\nTộc học viện:"); for (const id of ["agriculture", "wellness", "martial"] as const) { const track = research.tracks[id]; console.log(`- ${names[id]}: cấp ${track.level}/5 · ${track.level >= 5 ? "đã hoàn thành" : `${number(track.xp)}/${Math.round(200 * ((track.level + 1) ** 1.5))} XP`} · tổng ${number(track.totalXp)}.`); } console.log(`- Trọng tâm: ${research.active ? names[research.active] : "chưa đặt"}.`); }
+function printTraditions(state: GameState): void { const tracks = state.families[state.playerFamilyId].vocationalTraditions; const names = { scholarship: "Gia học", wellness: "Dưỡng sinh", martial_instruction: "Võ sư", craftsmanship: "Công nghệ" }; console.log("\nTruyền thừa nghề:"); for (const id of ["scholarship", "wellness", "martial_instruction", "craftsmanship"] as const) { const track = tracks[id]; console.log(`- ${names[id]}: cấp ${track.level}/5 · ${track.level >= 5 ? "đã hoàn thành" : `${number(track.xp)}/${Math.round(200 * ((track.level + 1) ** 1.5))} XP`} · tổng ${number(track.totalXp)}.`); } }
+function printWork(state: GameState): void { console.log("\nPhân công:"); for (const key of ["farmer", "trader", "teacher", "scholar", "physician", "trainer", "artisan", "cultivator"] as const) console.log(`- ${key}: ${people(state).filter(p => p.occupation === key && !p.martialTrainingArtId).map(p => nameOf(state, p.id)).join(", ") || "—"}`); console.log(`- Luyện võ: ${people(state).filter(p => p.martialTrainingArtId).map(p => nameOf(state, p.id)).join(", ") || "—"}`); }
 function printContribution(state: GameState): void { console.log("\nCống hiến:"); for (const person of people(state).sort((a, b) => b.contributionPoints - a.contributionPoints)) console.log(`- ${nameOf(state, person.id)}: ${number(person.contributionPoints)}`); }
+function printExpertise(state: GameState): void {
+  const expertise = state.families[state.playerFamilyId].expertise;
+  console.log("\nTruyền thừa gia tộc:");
+  for (const [id, name] of [["agriculture", "Nông học"], ["commerce", "Thương đạo"], ["education", "Gia học"]] as const) {
+    const track = expertise[id]; const needed = Math.round(120 * ((track.level + 1) ** 1.5));
+    console.log(`- ${name}: cấp ${track.level}/20 · ${track.level >= 20 ? "đã đạt tối đa" : `${number(track.xp)}/${needed} XP tới cấp kế`} · tổng ${number(track.totalXp)} XP.`);
+  }
+}
 function printDecisions(state: GameState): void {
   const decisions = state.families[state.playerFamilyId].decisionLog;
   console.log("\nNhật ký tự trị:");
@@ -106,9 +169,12 @@ function printHelp(): void {
   console.log(`
 Lệnh:
   status                                  Xem thời gian, kho chung và ngân quỹ
-  members [dead]                          Liệt kê người sống; thêm dead để xem người đã mất
+  members                                 Bảng nhân khẩu gọn, phân cảnh giới/nhiệm vụ
+  members tree [living]                   Cây đầy đủ; thêm living để ẩn nhánh không còn người sống
+  members dead                            Bảng người đã mất
   member <id>                             Xem chi tiết một người
-  assign <id> <farmer|teacher|trader>     Gán chức danh (teacher cần Trí/Sức >= 40)
+  assign <id> <farmer|teacher|trader|scholar|physician|trainer|artisan>
+                                          Gán nghề; nghề chuyên môn có điều kiện công trình/năng lực
   assign-all <farmer|trader>              Gán toàn bộ người đang sống vào cùng nghề
   governance <manual|assisted|full>       Chọn Thủ công, Hỗ trợ, hoặc Toàn quyền
   strategy <survival|prosperity|education|martial>
@@ -120,11 +186,16 @@ Lệnh:
   accept-servant <id>                     Nhận người hầu đang xin vào làm tộc nhân
   reject-servant <id>                     Từ chối đơn xin nhập tộc
   martial-arts                            Xem võ học gia tộc đang có
-  economy | work | contribution | tasks | decisions
-                                          Màn kinh tế, phân công, cống hiến, việc cần làm, nhật ký bot
+  economy | work | contribution | expertise | tasks | decisions
+                                          Màn kinh tế, phân công, cống hiến, truyền thừa, việc cần làm, nhật ký bot
   projects                               Xem công trình gia tộc
-  build <farmland|caravan|academy|training_ground|housing|clinic>
+  build <farmland|caravan|academy|training_ground|martial_hall|housing|clinic>
                                           Đầu tư nâng một công trình
+  research                               Xem Tộc học viện (Toàn quyền chi 3% tiền dư/tháng)
+  research <agriculture|wellness|martial> Đặt trọng tâm nghiên cứu
+  traditions                             Xem bốn truyền thừa nghề
+  asset <wooden_training_array|medicine_chamber|martial_library>
+                                          Mua tài sản võ học một lần
   supply <medicine|books|training_gear|farm_tools|body_tonics>
                                           Mua vật tư hỗ trợ dùng trong tháng
   practice <id> <võ-học> <ngày>           Thực hành võ học theo ngày
@@ -132,7 +203,7 @@ Lệnh:
   search-martial <id>                     Cử người tìm võ học mới (30 ngày, 10 tiền)
   teach <teacher-id> <student-id>         Bắt đầu dạy văn và võ cùng lúc
   stop-teach <student-id>                 Dừng dạy học trò
-  sell <trader-id> <fruit|meat|rice> <n>  Bán n đơn vị thực phẩm trên ngưỡng báo động 6 tháng
+  sell <trader-id> <n>                   Bán n khẩu phần trên ngưỡng báo động 6 tháng
   advance <months|ngàyd|1m|1y>            Cho thời gian trôi, ví dụ advance 2, 10d, 1m, 1y
   Alias: s=status, m=members, e=economy, w=work, v=martial-arts, c=contribution, t=tasks, r=reports
   history                                 Xem biên niên sử gần đây
@@ -145,8 +216,8 @@ Lệnh:
 
 function describeEvent(state: GameState, item: { type: string; payload: Record<string, unknown> }): string | undefined {
   const name = (id: unknown) => typeof id === "string" ? nameOf(state, characterId(id)) : "?";
-  if (item.type === "FARM_HARVESTED") return `${name(item.payload.characterId)} thu: ${item.payload.fruit} hoa quả, ${item.payload.meat} thịt, ${item.payload.rice} gạo.`;
-  if (item.type === "FOOD_SOLD") return `${name(item.payload.characterId)} bán ${item.payload.amount} ${item.payload.resource}, thu ${item.payload.revenue} tiền.`;
+  if (item.type === "FARM_HARVESTED") return `${name(item.payload.characterId)} làm ra ${item.payload.food} khẩu phần.`;
+  if (item.type === "FOOD_SOLD") return `${name(item.payload.characterId)} bán ${item.payload.amount} khẩu phần, thu ${item.payload.revenue} tiền.`;
   if (item.type === "SERVANT_HIRED") return `Đã tuyển ${name(item.payload.characterId)} giá ${item.payload.price}, Trí ${item.payload.intelligence}, Sức ${item.payload.health}.`;
   if (item.type === "SERVANT_WAGE_PAID") return `Trả 1 tiền lương cho ${name(item.payload.characterId)}.`;
   if (item.type === "SERVANT_WAGE_UNPAID") return `Chưa trả lương ${name(item.payload.characterId)} (${item.payload.months}/2 tháng nợ).`;
@@ -155,7 +226,11 @@ function describeEvent(state: GameState, item: { type: string; payload: Record<s
   if (item.type === "SERVANT_JOINED_CLAN") return `${name(item.payload.characterId)} đã trở thành tộc nhân Phạm gia.`;
   if (item.type === "SERVANT_CITIZENSHIP_REJECTED") return `Đã từ chối đơn nhập tộc của ${name(item.payload.characterId)}.`;
   if (item.type === "STEWARD_ASSIGNED_WORK") return `Quản gia chuyển ${Array.isArray(item.payload.characterIds) ? item.payload.characterIds.length : 0} người sang ${item.payload.occupation}.`;
-  if (item.type === "FOOD_AUTO_REPLENISHED") return `Kho ${item.payload.resource} được tự bổ sung ${item.payload.amount}.`;
+  if (item.type === "FOOD_MARKET_PURCHASED") return `Gia tộc mua ${item.payload.amount} khẩu phần, tốn ${item.payload.cost} tiền.`;
+  if (item.type === "WELFARE_GRANTED") return `${name(item.payload.characterId)} dùng ${item.payload.claims ?? 1} suất phúc lợi, tốn ${item.payload.contributionSpent ?? 0} điểm, tăng Sức ${item.payload.healthGain ?? 0} và Võ ${item.payload.martialGain ?? 0}.`;
+  if (item.type === "CHARACTER_CAME_OF_AGE") return `${name(item.payload.characterId)} thành niên, được định hướng ${item.payload.track}; nền tảng tăng Trí ${item.payload.intelligenceGain}, Sức ${item.payload.healthGain}, Võ ${item.payload.martialGain}.`;
+  if (item.type === "CHARACTER_MARRIED") return `${name(item.payload.characterId)} kết hôn với ${name(item.payload.spouseId)}${item.payload.requiresFamilySuite ? "; lập thêm một gia thất" : ""}.`;
+  if (item.type === "FAMILY_EXPERTISE_LEVEL_UP") return `${({ agriculture: "Nông học", commerce: "Thương đạo", education: "Gia học" } as Record<string, string>)[String(item.payload.expertiseId)] ?? String(item.payload.expertiseId)} đạt cấp ${item.payload.level}.`;
   if (item.type === "WORK_ATTRIBUTE_INCREASED") return `${name(item.payload.characterId)} tăng ${item.payload.attribute} lên ${item.payload.newValue} nhờ làm việc.`;
   if (item.type === "WORK_BREAKTHROUGH_PROGRESS") return `${name(item.payload.characterId)} tích lũy thực tế để vượt mốc ${item.payload.attribute} (${item.payload.months}/2 tháng).`;
   if (item.type === "TEACHING_ATTRIBUTE_INCREASED") return `${name(item.payload.studentId)} tăng ${item.payload.attribute} lên ${item.payload.newValue} nhờ học.`;
@@ -181,14 +256,23 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
   if (verb === "quit" || verb === "exit") return { state: current, quit: true };
   if (verb === "help") { printHelp(); return { state: current, quit: false }; }
   if (verb === "status") { printStatus(current); return { state: current, quit: false }; }
-  if (verb === "members") { printMembers(current, args[0] === "dead"); return { state: current, quit: false }; }
+  if (verb === "members") {
+    if (!args.length) printMembers(current);
+    else if (args[0] === "dead") printMemberTable(current, true);
+    else if (args[0] === "tree" && (!args[1] || args[1] === "living")) printFamilyTree(current, args[1] === "living");
+    else console.log("Dùng members, members dead, members tree hoặc members tree living.");
+    return { state: current, quit: false };
+  }
   if (verb === "history") { printHistory(current); return { state: current, quit: false }; }
-  if (verb === "reports") { printHistory(current); return { state: current, quit: false }; }
+  if (verb === "reports") { printGameReports(latestReports); return { state: current, quit: false }; }
   if (verb === "tasks") { printTasks(current); return { state: current, quit: false }; }
   if (verb === "economy") { printEconomy(current); return { state: current, quit: false }; }
   if (verb === "projects") { printProjects(current); return { state: current, quit: false }; }
+  if (verb === "research" && !args.length) { printResearch(current); return { state: current, quit: false }; }
+  if (verb === "traditions") { printTraditions(current); return { state: current, quit: false }; }
   if (verb === "work") { printWork(current); return { state: current, quit: false }; }
   if (verb === "contribution") { printContribution(current); return { state: current, quit: false }; }
+  if (verb === "expertise") { printExpertise(current); return { state: current, quit: false }; }
   if (verb === "decisions") { printDecisions(current); return { state: current, quit: false }; }
   if (verb === "martial-arts") { printMartialArts(current); return { state: current, quit: false }; }
   if (verb === "requests") { printRequests(current); return { state: current, quit: false }; }
@@ -211,7 +295,7 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
   let result;
   if (verb === "assign") {
     const occupation = args[1];
-    if (occupation !== "farmer" && occupation !== "teacher" && occupation !== "trader") { console.log("Chức danh phải là farmer, teacher hoặc trader."); return { state: current, quit: false }; }
+    if (occupation !== "farmer" && occupation !== "teacher" && occupation !== "trader" && occupation !== "scholar" && occupation !== "physician" && occupation !== "trainer" && occupation !== "artisan") { console.log("Chức danh không hợp lệ."); return { state: current, quit: false }; }
     result = execute(current, { type: "SET_OCCUPATION", characterId: characterId(args[0] ?? ""), occupation });
   } else if (verb === "assign-all") {
     const occupation = args[0];
@@ -232,8 +316,16 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
     result = execute(current, { type: "SET_FAMILY_STRATEGY", strategy });
   } else if (verb === "build") {
     const projectId = args[0];
-    if (!["farmland", "caravan", "academy", "training_ground", "housing", "clinic"].includes(projectId)) { console.log("Công trình không hợp lệ."); return { state: current, quit: false }; }
-    result = execute(current, { type: "BUILD_FAMILY_PROJECT", projectId: projectId as "farmland" | "caravan" | "academy" | "training_ground" | "housing" | "clinic" });
+    if (!["farmland", "caravan", "academy", "training_ground", "martial_hall", "housing", "clinic"].includes(projectId)) { console.log("Công trình không hợp lệ."); return { state: current, quit: false }; }
+    result = execute(current, { type: "BUILD_FAMILY_PROJECT", projectId: projectId as "farmland" | "caravan" | "academy" | "training_ground" | "martial_hall" | "housing" | "clinic" });
+  } else if (verb === "research") {
+    const researchId = args[0];
+    if (researchId !== "agriculture" && researchId !== "wellness" && researchId !== "martial") { console.log("Dùng research agriculture, research wellness hoặc research martial."); return { state: current, quit: false }; }
+    result = execute(current, { type: "SET_RESEARCH_FOCUS", researchId });
+  } else if (verb === "asset") {
+    const assetId = args[0];
+    if (assetId !== "wooden_training_array" && assetId !== "medicine_chamber" && assetId !== "martial_library") { console.log("Tài sản không hợp lệ."); return { state: current, quit: false }; }
+    result = execute(current, { type: "BUY_FAMILY_ASSET", assetId });
   } else if (verb === "supply") {
     const supplyId = args[0];
     if (!["medicine", "books", "training_gear", "farm_tools", "body_tonics"].includes(supplyId)) { console.log("Vật tư không hợp lệ."); return { state: current, quit: false }; }
@@ -253,24 +345,26 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
   } else if (verb === "stop-teach") {
     result = execute(current, { type: "STOP_TEACHING", studentId: characterId(args[0] ?? "") });
   } else if (verb === "sell") {
-    const resource = args[1]; const amount = Number(args[2]);
-    if (resource !== "fruit" && resource !== "meat" && resource !== "rice") { console.log("Loại thực phẩm phải là fruit, meat hoặc rice."); return { state: current, quit: false }; }
-    result = execute(current, { type: "SELL_FOOD", characterId: characterId(args[0] ?? ""), resource, amount });
+    result = execute(current, { type: "SELL_FOOD", characterId: characterId(args[0] ?? ""), amount: Number(args[1]) });
   } else if (verb === "advance") {
     const value = args[0] ?? "";
     result = value === "1m" ? execute(current, { type: "ADVANCE_TIME", months: 1 }) : value === "1y" ? execute(current, { type: "ADVANCE_TIME", months: 12 }) : value.endsWith("d") ? execute(current, { type: "ADVANCE_DAYS", days: Number(value.slice(0, -1)) }) : execute(current, { type: "ADVANCE_TIME", months: Number(value) });
   } else { console.log("Lệnh không hợp lệ. Gõ help để xem các lệnh."); return { state: current, quit: false }; }
 
   if (!result.success) console.log(`Không thực hiện: ${result.errors.map(error => error.message).join(" ")}`);
+  else if (verb === "advance" && result.reports.length) {
+    latestReports = result.reports;
+    printGameReports(result.reports);
+    printStatus(result.state);
+  }
   else {
     const farm = result.emittedEvents.filter(event => event.type === "FARM_HARVESTED"); const sales = result.emittedEvents.filter(event => event.type === "FOOD_SOLD");
     const summary: string[] = [];
-    if (farm.length) summary.push(`${farm.length} farmer thu ${farm.reduce((n, e) => n + Number(e.payload.fruit), 0)} quả, ${farm.reduce((n, e) => n + Number(e.payload.meat), 0)} thịt, ${farm.reduce((n, e) => n + Number(e.payload.rice), 0)} gạo.`);
+    if (farm.length) summary.push(`${farm.length} farmer làm ra ${farm.reduce((n, e) => n + Number(e.payload.food), 0)} khẩu phần.`);
     if (sales.length) summary.push(`${sales.length} lượt trade, thu ${sales.reduce((n, e) => n + Number(e.payload.revenue), 0).toFixed(2)} tiền.`);
     const details = result.emittedEvents.filter(event => event.type !== "MONTH_ADVANCED" && event.type !== "FARM_HARVESTED" && event.type !== "FOOD_SOLD" && event.type !== "SERVANT_WAGE_PAID").map(event => describeEvent(result.state, event)).filter((item): item is string => Boolean(item));
     details.unshift(...summary);
     console.log(details.length ? details.join("\n") : "Đã thực hiện.");
-    if (verb === "advance") printStatus(result.state);
   }
   return { state: result.state, quit: false };
 }

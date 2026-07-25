@@ -170,8 +170,8 @@ npm test
 # Chạy Web UI khi phát triển
 npm run web:dev
 
-# Build Web UI production
-npm run web:build
+# Typecheck và build Web UI production ra `dist/`
+npm run build
 
 # Chạy simulation batch
 npm run simulation:run -- --seed normal-001 --years 200

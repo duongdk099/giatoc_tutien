@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactAdvanceEvents, createGame, execute, loadSave, serializeSave } from "./index.js";
+import { autonomousProjectPlan, compactAdvanceEvents, createGame, execute, loadSave, serializeSave } from "./index.js";
 import { characterId, type DomainEvent, type IntelId } from "../../domain-common/src/index.js";
 
 describe("simulation core", () => {
@@ -7,6 +7,31 @@ describe("simulation core", () => {
     const first = execute(createGame("deterministic"), { type: "ADVANCE_TIME", months: 1200 });
     const second = execute(createGame("deterministic"), { type: "ADVANCE_TIME", months: 1200 });
     expect(first.state).toEqual(second.state);
+  });
+
+  it("keeps Full Autonomy chunk-invariant across long advances", () => {
+    const configured = execute(createGame("full-autonomy-chunks"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    const oneShot = execute(configured, { type: "ADVANCE_TIME", months: 1200 }).state;
+    let chunked = structuredClone(configured);
+    for (let index = 0; index < 10; index += 1) chunked = execute(chunked, { type: "ADVANCE_TIME", months: 120 }).state;
+    expect(chunked).toEqual(oneShot);
+  });
+
+  it("keeps Full Autonomy on its century population plan", () => {
+    let state = execute(createGame("full-autonomy-population-plan"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    state = execute(state, { type: "ADVANCE_TIME", months: 1200 }).state;
+    const population = Object.values(state.characters).filter(person => person.status === "alive").length;
+    expect(population).toBeGreaterThan(15);
+    expect(population).toBeLessThanOrEqual(45);
+  });
+
+  it("keeps an active but contained immortal thread under normal Full Autonomy", () => {
+    let state = execute(createGame("normal-001"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    state = execute(state, { type: "ADVANCE_TIME", months: 1200 }).state;
+    const family = state.families[state.playerFamilyId];
+    expect(Object.values(state.characters).some(person => person.status === "alive" && person.cultivation)).toBe(true);
+    expect(family.immortalPath.spiritFieldLevel).toBeGreaterThanOrEqual(1);
+    expect(family.immortalPath.spiritFieldLevel).toBeLessThanOrEqual(2);
   });
 
   it("round-trips a JSON save", () => {
@@ -120,6 +145,14 @@ describe("simulation core", () => {
     expect(projects.academy + projects.clinic).toBeGreaterThan(0);
   });
 
+  it("does not let Full Autonomy overbuild institutions ahead of population demand", () => {
+    const state = createGame("project-population-cap"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.treasury = 100_000; family.contributionTreasury = 100_000; family.food = 100_000;
+    Object.assign(family.projects, { farmland: 1, caravan: 1, academy: 1, clinic: 1, training_ground: 0, martial_hall: 0 });
+    const plan = autonomousProjectPlan(state);
+    expect(plan.candidates.some(item => ["farmland", "caravan", "academy", "clinic", "training_ground", "martial_hall"].includes(item.projectId))).toBe(false);
+  });
+
   it("moves Full Autonomy research to an unfinished branch after the preferred branch reaches level five", () => {
     const state = createGame("research-fallback"); const family = state.families[state.playerFamilyId];
     family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "martial";
@@ -144,8 +177,10 @@ describe("simulation core", () => {
     const state = createGame("blessed-0"); const family = state.families[state.playerFamilyId]; const mother = state.characters[characterId("thi-mai")]; const father = state.characters[characterId("van-hung")];
     family.food = 1_000_000; family.treasury = 1_000_000;
     for (const person of Object.values(state.characters)) { person.spouseIds = []; delete person.spouseId; }
+    for (const person of Object.values(state.characters)) if (person.id !== mother.id && person.id !== father.id) person.status = "dead";
     mother.spouseIds = [father.id]; father.spouseIds = [mother.id]; mother.spouseId = father.id; father.spouseId = mother.id; mother.martialRank = "bone_strengthening";
     state.marriages = [{ id: "test-marriage", spouseIds: [mother.id, father.id], startedAtMonth: 0, requiresFamilySuite: false }];
+    state.rng = { seed: "birth-test", cursor: 0, internalState: [1] };
     const result = execute(state, { type: "ADVANCE_TIME", months: 120 });
     const birth = result.emittedEvents.find(item => item.type === "CHARACTER_BORN" && item.payload.motherId === mother.id);
     expect(birth?.payload).toMatchObject({ strongestTier: 2, healthBonus: 12, talentBonus: 3 });
@@ -247,8 +282,8 @@ describe("simulation core", () => {
     family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.treasury = 10_000; family.food = 10_000;
     state = execute(state, { type: "SET_RESEARCH_FOCUS", researchId: "wellness" }).state;
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 }); const funded = result.emittedEvents.find(item => item.type === "FAMILY_RESEARCH_FUNDED");
-    expect(funded?.payload).toMatchObject({ researchId: "wellness", rate: .03 });
-    expect(Number(funded?.payload.spend)).toBeGreaterThan(250);
+    expect(funded?.payload).toMatchObject({ researchId: "wellness", rate: .02 });
+    expect(Number(funded?.payload.spend)).toBeGreaterThan(150);
     expect(result.state.families[result.state.playerFamilyId].research.tracks.wellness.totalXp).toBeGreaterThan(0);
   });
 
@@ -560,7 +595,7 @@ describe("simulation core", () => {
     expect(state.characters[servant.id].identity.familyName).toBe("Phạm");
   });
 
-  it("has traders automatically sell surplus food down to the twelve-month operating reserve", () => {
+  it("caps automatic food sales at the monthly market capacity", () => {
     const state = createGame("automatic-trade");
     const trader = state.characters[characterId("duc-thanh")];
     trader.occupation = "trader";
@@ -571,7 +606,10 @@ describe("simulation core", () => {
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     expect(result.emittedEvents.filter(event => event.type === "FOOD_SOLD" && event.payload.automatic === true)).toHaveLength(1);
     const reserveThreshold = Object.values(result.state.characters).filter(person => person.status === "alive").length * 12;
-    expect(result.state.families[result.state.playerFamilyId].food).toBe(reserveThreshold);
+    const sale = result.emittedEvents.find(event => event.type === "FOOD_SOLD" && event.payload.automatic === true);
+    expect(result.state.families[result.state.playerFamilyId].food).toBeGreaterThan(reserveThreshold);
+    expect(Number(sale?.payload.amount)).toBeLessThan(100);
+    expect(Number(sale?.payload.marketCapacity)).toBeGreaterThan(0);
     expect(result.state.families[result.state.playerFamilyId].treasury).toBeGreaterThan(treasury + 3);
   });
 
@@ -701,6 +739,34 @@ describe("simulation core", () => {
     expect(state.families[state.playerFamilyId].spiritFood).toBe(11);
   });
 
+  it("keeps an ancient trace as a testing lead instead of granting a full immortal path", () => {
+    const state = createGame("ancient-trace-contact"); const intelId = "ancient-trace" as IntelId; const representativeId = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    state.immortalIntels[intelId] = { id: intelId, title: "Vết khắc không phai", description: "Một bia đá cũ.", source: "scholar", reliability: .95, detailLevel: 4, freshness: 1, status: "verified", truth: "ancient_trace", difficulty: 1, discoveredAtMonth: 0, expiresAtMonth: 120, investigationCount: 2 };
+    Object.assign(state.characters[representativeId].attributes, { social: 100, luck: 100 }); Object.assign(family, { treasury: 1_000, reputation: 100, morality: 100 }); family.immortalPath.rng = { seed: "test", cursor: 0, internalState: [1] };
+    const result = execute(state, { type: "CONTACT_IMMORTAL_OPPORTUNITY", intelId, representativeId, approach: "gift" });
+    expect(result.success).toBe(true);
+    expect(result.state.families[result.state.playerFamilyId].immortalPath).toMatchObject({ unlocked: false, aptitudeTestingUnlocked: true, initiationMethodUnlocked: false, contactKind: "ancient_legacy" });
+    expect(result.emittedEvents.some(item => item.type === "IMMORTAL_ANCIENT_TRACE_ACQUIRED")).toBe(true);
+  });
+
+  it("does not let a later ancient trace erase an existing sect sponsorship", () => {
+    const state = createGame("sect-contact-retention"); const intelId = "later-ancient-trace" as IntelId; const representativeId = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 1, favor: 20, visibility: 0, legacy: 5, contactKind: "sect_envoy", contactName: "Thanh Vân môn ngoại sứ", rng: { seed: "test", cursor: 0, internalState: [1] } }; Object.assign(family, { treasury: 1_000, reputation: 100, morality: 100 }); Object.assign(state.characters[representativeId].attributes, { social: 100, luck: 100 });
+    state.immortalIntels[intelId] = { id: intelId, title: "Vết khắc không phai", description: "Một bia đá cũ.", source: "scholar", reliability: .95, detailLevel: 4, freshness: 1, status: "verified", truth: "ancient_trace", difficulty: 1, discoveredAtMonth: 0, expiresAtMonth: 120, investigationCount: 2 };
+    const result = execute(state, { type: "CONTACT_IMMORTAL_OPPORTUNITY", intelId, representativeId, approach: "gift" });
+    expect(result.state.families[result.state.playerFamilyId].immortalPath).toMatchObject({ contactKind: "sect_envoy", contactName: "Thanh Vân môn ngoại sứ", initiationMethodUnlocked: true });
+  });
+
+  it("makes a wandering cultivator a clan-only initiation path", () => {
+    let state = createGame("wandering-contact"); const intelId = "wandering-contact" as IntelId; const representativeId = characterId("duc-binh"); const candidateId = characterId("gia-bao"); const family = state.families[state.playerFamilyId];
+    state.immortalIntels[intelId] = { id: intelId, title: "Đạo nhân qua núi", description: "Một đạo nhân dừng chân.", source: "jianghu", reliability: .95, detailLevel: 4, freshness: 1, status: "verified", truth: "wandering_cultivator", difficulty: 2, discoveredAtMonth: 0, expiresAtMonth: 120, investigationCount: 2 };
+    Object.assign(state.characters[representativeId].attributes, { social: 100, luck: 100 }); Object.assign(family, { treasury: 1_000, reputation: 100, morality: 100 }); family.immortalPath.rng = { seed: "test", cursor: 0, internalState: [1] };
+    state = execute(state, { type: "CONTACT_IMMORTAL_OPPORTUNITY", intelId, representativeId, approach: "respectful" }).state;
+    state.characters[candidateId].identity.birthMonth = -240; state.characters[candidateId].spiritualAptitude = "low"; state.characters[candidateId].spiritualAptitudeRevealed = true;
+    expect(execute(state, { type: "START_CULTIVATION", characterId: candidateId, affiliation: "sect" }).errors[0]?.code).toBe("SECT_SPONSORSHIP_REQUIRED");
+    expect(execute(state, { type: "START_CULTIVATION", characterId: candidateId, affiliation: "clan" }).success).toBe(true);
+  });
+
   it("makes cultivation consume spirit food, progress by aptitude, and suffer shortages", () => {
     let state = createGame("cultivation-economy"); const id = characterId("gia-bao"); const family = state.families[state.playerFamilyId];
     family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 0, favor: 20, visibility: 0, legacy: 0 };
@@ -708,9 +774,9 @@ describe("simulation core", () => {
     state = execute(state, { type: "START_CULTIVATION", characterId: id, affiliation: "clan" }).state;
     state = execute(state, { type: "ADVANCE_TIME", months: 3 }).state;
     expect(state.characters[id].cultivation!.progress).toBeCloseTo(5.4);
-    expect(state.families[state.playerFamilyId].spiritFood).toBe(2);
+    expect(state.families[state.playerFamilyId].spiritFood).toBe(4);
     state = execute(state, { type: "ADVANCE_TIME", months: 3 }).state;
-    expect(state.characters[id].cultivation).toMatchObject({ shortageMonths: 2, stability: 84 });
+    expect(state.characters[id].cultivation).toMatchObject({ shortageMonths: 1, stability: 92 });
   });
 
   it("builds a spirit field whose resident keeper produces a sustainable spirit-food stream", () => {
@@ -724,6 +790,17 @@ describe("simulation core", () => {
     result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     expect(result.state.families[result.state.playerFamilyId].spiritFood).toBeCloseTo(before + 1.5);
     expect(result.emittedEvents.some(item => item.type === "SPIRIT_FOOD_PRODUCED")).toBe(true);
+  });
+
+  it("applies the same Favor and realm gates to manual spirit-field construction", () => {
+    const state = createGame("manual-field-gates"); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 1, favor: 15, visibility: 0, legacy: 0 }; family.treasury = 20_000; family.contributionTreasury = 2_000;
+    expect(execute(state, { type: "BUILD_SPIRIT_FIELD" }).errors[0]?.code).toBe("SPIRIT_FIELD_CULTIVATION_REQUIRED");
+    state.characters[id].spiritualAptitude = "medium"; state.characters[id].cultivation = { realm: "awakening", layer: 0, progress: 0, duty: "cultivate", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    let result = execute(state, { type: "BUILD_SPIRIT_FIELD" }); expect(result.success).toBe(true); expect(result.state.families[result.state.playerFamilyId].immortalPath).toMatchObject({ spiritFieldLevel: 2, favor: 10 });
+    expect(execute(result.state, { type: "BUILD_SPIRIT_FIELD" }).errors[0]?.code).toBe("SPIRIT_FIELD_CULTIVATION_REQUIRED");
+    result.state.characters[id].cultivation!.realm = "qi_sensing"; result.state.families[result.state.playerFamilyId].immortalPath.favor = 30;
+    result = execute(result.state, { type: "BUILD_SPIRIT_FIELD" }); expect(result.success).toBe(true); expect(result.state.families[result.state.playerFamilyId].immortalPath).toMatchObject({ spiritFieldLevel: 3, favor: 20 });
   });
 
   it("resolves cultivation breakthroughs deterministically and records failed dao injuries", () => {
@@ -779,11 +856,20 @@ describe("simulation core", () => {
     family.spiritFood = 500; state.characters[id].spiritualAptitude = "high"; state.characters[id].spiritualAptitudeRevealed = true;
     state.characters[id].cultivation = { realm: "qi_refining", layer: 9, progress: 120, duty: "cultivate", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
     let result = execute(state, { type: "START_CULTIVATION_BREAKTHROUGH", characterId: id });
-    expect(result.success).toBe(true); expect(result.state.characters[id].cultivation!.breakthrough).toMatchObject({ targetRealm: "foundation_establishment", cost: 300, risk: .3 });
+    expect(result.success).toBe(true); expect(result.state.characters[id].cultivation!.breakthrough).toMatchObject({ targetRealm: "foundation_establishment", cost: 300, risk: .25 });
     result.state.characters[id].cultivation!.breakthrough!.remainingDays = 1; result.state.families[result.state.playerFamilyId].immortalPath.rng = { seed: "test", cursor: 0, internalState: [1] };
     result = execute(result.state, { type: "ADVANCE_DAYS", days: 1 });
     expect(result.state.characters[id].cultivation).toMatchObject({ realm: "foundation_establishment", layer: 0 });
     expect(result.state.families[result.state.playerFamilyId].immortalPath.legacy).toBe(35);
+  });
+
+  it("uses aptitude ceilings to stop low roots before high cultivation layers", () => {
+    const state = createGame("low-root-ceiling"); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 5, favor: 100, visibility: 0, legacy: 0 }; family.spiritFood = 1_000;
+    state.characters[id].spiritualAptitude = "low"; state.characters[id].spiritualAptitudeRevealed = true;
+    state.characters[id].cultivation = { realm: "qi_refining", layer: 4, progress: 100, duty: "cultivate", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "START_CULTIVATION_BREAKTHROUGH", characterId: id });
+    expect(result.success).toBe(false); expect(result.errors[0]?.code).toBe("CULTIVATION_APTITUDE_CEILING");
   });
 
   it("has Full Autonomy fund and assign a fitting immortal-rumor investigation", () => {
@@ -864,14 +950,14 @@ describe("simulation core", () => {
     expect(Number(work?.payload.revenue)).toBeLessThanOrEqual(Number(work?.payload.marketCapacity));
   });
 
-  it("turns cultivation duties into distinct income with their existing opportunity costs", () => {
+  it("keeps sect service useful without making it a major favor and money engine", () => {
     const state = createGame("cultivation-service-income"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
     family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 1, favor: 10, visibility: 0, legacy: 0, rng: { seed: "safe", cursor: 0, internalState: [1] } };
     family.spiritFood = 100; family.treasury = 100; state.characters[id].spiritualAptitude = "medium";
     state.characters[id].cultivation = { realm: "qi_refining", layer: 3, progress: 0, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     const service = result.emittedEvents.find(item => item.type === "CULTIVATION_SERVICE_REVENUE" && item.payload.characterId === id);
-    expect(service?.payload).toMatchObject({ duty: "sect_service", revenue: 26, spiritFood: 1, favor: .5 });
+    expect(service?.payload).toMatchObject({ duty: "sect_service", revenue: 10, spiritFood: 1, favor: .15 });
     expect(result.state.characters[id].cultivation!.progress).toBeLessThan(1.35);
   });
 
@@ -880,17 +966,17 @@ describe("simulation core", () => {
     family.immortalPath.unlocked = true; family.spiritFood = 100; state.characters[id].spiritualAptitude = "medium";
     state.characters[id].cultivation = { realm: "qi_refining", layer: 7, progress: 0, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
-    expect(result.emittedEvents.find(item => item.type === "CULTIVATION_SERVICE_REVENUE" && item.payload.characterId === id)?.payload.spiritFood).toBe(5);
+    expect(result.emittedEvents.find(item => item.type === "CULTIVATION_SERVICE_REVENUE" && item.payload.characterId === id)?.payload.spiritFood).toBe(3);
   });
 
-  it("applies sect rations before upkeep so a funded Foundation cultivator is not falsely starved", () => {
+  it("does not let sect rations fully sustain a Foundation cultivator without clan reserves", () => {
     const state = createGame("sect-ration-order"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
     family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 5; family.spiritFood = 0;
     state.characters[id].spiritualAptitude = "high";
     state.characters[id].cultivation = { realm: "foundation_establishment", layer: 0, progress: 0, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
-    expect(result.state.characters[id].cultivation).toMatchObject({ shortageMonths: 0, stability: 100 });
-    expect(result.emittedEvents.some(item => item.type === "CULTIVATOR_SPIRIT_FOOD_SHORTAGE" && item.payload.characterId === id)).toBe(false);
+    expect(result.state.characters[id].cultivation).toMatchObject({ shortageMonths: 1, stability: 92 });
+    expect(result.emittedEvents.some(item => item.type === "CULTIVATOR_SPIRIT_FOOD_SHORTAGE" && item.payload.characterId === id)).toBe(true);
   });
 
   it("has Full Autonomy hire an affordable retainer one realm below the clan pillar", () => {

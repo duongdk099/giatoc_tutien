@@ -5,26 +5,24 @@ import type {
   MartialRank, Occupation, SupportSupplyId,
 } from "../../../packages/domain-common/src/index.js";
 import {
-  ageOf, cultivationName, cultivationPower, DUTY_NAMES, MARTIAL_RANK_NAMES, MARTIAL_RANK_ORDER,
-  nameOf, OCCUPATION_NAMES, PROJECT_NAMES, selectBreakthrough, selectCharacterBenefits, selectCultivationCandidates,
+  ageOf, cultivationPower, MARTIAL_RANK_ORDER,
+  nameOf, selectBreakthrough, selectCharacterBenefits, selectCultivationCandidates,
   selectAutonomyAssessment, selectFamilySummary, selectImmortalJourney, selectOccupationCounts, selectProjectDevelopment,
 } from "../../../packages/game-read-model/src/index.js";
 import { GameClient } from "./gameClient.js";
+import { cultivationLabel, dutyName, formatNumber, loadLocale, martialRankName, occupationName, projectName, setLocale, t, type Locale } from "./i18n.js";
 
 type TabId = "overview" | "members" | "economy" | "martial" | "immortal" | "projects" | "chronicle";
 const SAVE_KEY = "pham-gia-ky-autosave-v12";
-const tabs: Array<{ id: TabId; label: string; icon: string }> = [
-  { id: "overview", label: "Tổng quan", icon: "TQ" },
-  { id: "members", label: "Nhân khẩu", icon: "NK" },
-  { id: "economy", label: "Kinh tế", icon: "KT" },
-  { id: "martial", label: "Võ đạo", icon: "VĐ" },
-  { id: "immortal", label: "Tiên đạo", icon: "TĐ" },
-  { id: "projects", label: "Công trình", icon: "CT" },
-  { id: "chronicle", label: "Quyết sách", icon: "QS" },
+const tabs: Array<{ id: TabId; key: string; icon: string }> = [
+  { id: "overview", key: "nav.overview", icon: "TQ" }, { id: "members", key: "nav.members", icon: "NK" },
+  { id: "economy", key: "nav.economy", icon: "KT" }, { id: "martial", key: "nav.martial", icon: "VĐ" },
+  { id: "immortal", key: "nav.immortal", icon: "TĐ" }, { id: "projects", key: "nav.projects", icon: "CT" },
+  { id: "chronicle", key: "nav.chronicle", icon: "QS" },
 ];
 
 function format(value: number, digits = 1): string {
-  return Number(value.toFixed(digits)).toLocaleString("vi-VN", { maximumFractionDigits: digits });
+  return formatNumber(value, digits);
 }
 
 function pct(value: number, max: number): number { return Math.max(0, Math.min(100, max ? value / max * 100 : 0)); }
@@ -60,70 +58,70 @@ function Overview({ state, run, selectPerson, reports }: ScreenProps) {
   const summary = selectFamilySummary(state); const autonomy = selectAutonomyAssessment(state); const { family, guardian } = summary;
   const decisions = family.decisionLog.slice(-4).reverse();
   const alerts: Array<{ title: string; body: string; tone: string }> = [];
-  if (summary.foodMonths < 6) alerts.push({ title: "Kho lương nguy cấp", body: `Chỉ còn ${format(summary.foodMonths)} tháng lương thực.`, tone: "danger" });
-  else if (summary.foodMonths < 12) alerts.push({ title: "Kho lương dưới mục tiêu", body: `Còn ${format(summary.foodMonths)} tháng dự trữ.`, tone: "warn" });
-  if (guardian.deficit > 0) alerts.push({ title: "Phòng thủ tiên đạo thiếu hụt", body: `Áp lực ${guardian.threatPower}, guardian ${format(guardian.guardianPower)} — thiếu ${guardian.deficit}.`, tone: "danger" });
-  if (summary.population >= summary.capacity) alerts.push({ title: "Nhà ở đã đầy", body: `${summary.population}/${summary.capacity} chỗ đang dùng.`, tone: "warn" });
+  if (summary.foodMonths < 6) alerts.push({ title: t("overview.foodCritical"), body: t("overview.foodCriticalBody", { months: format(summary.foodMonths) }), tone: "danger" });
+  else if (summary.foodMonths < 12) alerts.push({ title: t("overview.foodLow"), body: t("overview.foodLowBody", { months: format(summary.foodMonths) }), tone: "warn" });
+  if (guardian.deficit > 0) alerts.push({ title: t("overview.defenseLow"), body: t("overview.defenseLowBody", { threat: guardian.threatPower, power: format(guardian.guardianPower), deficit: guardian.deficit }), tone: "danger" });
+  if (summary.population >= summary.capacity) alerts.push({ title: t("overview.housingFull"), body: t("overview.housingFullBody", { population: summary.population, capacity: summary.capacity }), tone: "warn" });
 
   return <div className="screen">
     <div className="hero-panel">
       <div>
-        <span className="kicker">GIA PHẢ TRƯỜNG TỒN · ĐẠO LỘ VẠN NIÊN</span>
+        <span className="kicker">{t("overview.kicker")}</span>
         <h1>{family.name}</h1>
-        <p>Năm {state.clock.year}, tháng {state.clock.month}, ngày {state.clock.day} · do {nameOf(state.characters[family.leaderId])} chấp chưởng</p>
+        <p>{t("overview.ruler", { year: state.clock.year, month: state.clock.month, day: state.clock.day, leader: nameOf(state.characters[family.leaderId]) })}</p>
       </div>
       <div className="seal">Phạm<span>Gia</span></div>
     </div>
     <div className="metrics-grid">
-      <Metric label="Nhân khẩu" value={`${summary.population}/${summary.capacity}`} sub={`${summary.servants.length} nhân sự thuê`} />
-      <Metric label="Ngân quỹ" value={format(family.treasury, 2)} sub={`Lương ${format(summary.wages)}/tháng`} tone="gold" />
-      <Metric label="Lương thực" value={`${format(summary.foodMonths)} tháng`} sub={`${format(family.food)}/${format(summary.foodDemand)} mỗi tháng`} tone={summary.foodMonths < 6 ? "danger" : ""} />
-      <Metric label="Linh thực" value={format(family.spiritFood)} sub={`Linh điền cấp ${family.immortalPath.spiritFieldLevel}/5`} tone="spirit" />
-      <Metric label="Đỉnh võ mạch" value={summary.pillar ? MARTIAL_RANK_NAMES[summary.pillar.martialRank] : "—"} sub={summary.pillar ? nameOf(summary.pillar) : "Chưa có"} />
-      <Metric label="Đỉnh tiên lộ" value={summary.strongestCultivator ? cultivationName(summary.strongestCultivator) : "Chưa nhập đạo"} sub={`${summary.cultivators.length} tu sĩ`} tone="spirit" />
+      <Metric label={t("overview.population")} value={`${summary.population}/${summary.capacity}`} sub={t("overview.hired", { count: summary.servants.length })} />
+      <Metric label={t("overview.treasury")} value={format(family.treasury, 2)} sub={t("overview.wages", { amount: format(summary.wages) })} tone="gold" />
+      <Metric label={t("overview.food")} value={`${format(summary.foodMonths)} ${t("month")}`} sub={t("overview.foodEachMonth", { food: format(family.food), demand: format(summary.foodDemand) })} tone={summary.foodMonths < 6 ? "danger" : ""} />
+      <Metric label={t("overview.spiritFood")} value={format(family.spiritFood)} sub={t("overview.spiritField", { level: family.immortalPath.spiritFieldLevel })} tone="spirit" />
+      <Metric label={t("overview.martialPeak")} value={summary.pillar ? martialRankName(summary.pillar.martialRank) : t("none")} sub={summary.pillar ? nameOf(summary.pillar) : t("overview.noOne")} />
+      <Metric label={t("overview.immortalPeak")} value={summary.strongestCultivator ? cultivationLabel(summary.strongestCultivator.cultivation?.realm, summary.strongestCultivator.cultivation?.layer) : t("notEntered")} sub={t("overview.cultivators", { count: summary.cultivators.length })} tone="spirit" />
     </div>
     <div className="two-col">
-      <Card title="Mệnh mạch gia tộc" eyebrow="TÌNH HÌNH HIỆN TẠI">
-        <div className="resource-row"><span>Kho lương</span><b>{format(summary.foodMonths)} tháng</b></div>
+      <Card title={t("overview.vitality")} eyebrow={t("overview.current")}>
+        <div className="resource-row"><span>{t("overview.foodStore")}</span><b>{format(summary.foodMonths)} {t("month")}</b></div>
         <Progress value={summary.foodMonths} max={24} tone={summary.foodMonths < 6 ? "danger" : ""} />
-        <div className="resource-row"><span>Sức chứa nhà ở</span><b>{summary.population}/{summary.capacity}</b></div>
+        <div className="resource-row"><span>{t("overview.housing")}</span><b>{summary.population}/{summary.capacity}</b></div>
         <Progress value={summary.population} max={summary.capacity} />
-        <div className="resource-row"><span>Visibility tiên đạo</span><b>{format(family.immortalPath.visibility)}/100</b></div>
+        <div className="resource-row"><span>{t("overview.visibility")}</span><b>{format(family.immortalPath.visibility)}/100</b></div>
         <Progress value={family.immortalPath.visibility} max={100} tone="spirit" />
         <div className="guardian-line">
-          <div><small>Áp lực</small><strong>{guardian.threatPower}</strong></div>
+          <div><small>{t("overview.pressure")}</small><strong>{guardian.threatPower}</strong></div>
           <span>−</span>
-          <div><small>Trấn thủ</small><strong>{format(guardian.guardianPower)}</strong></div>
+          <div><small>{t("overview.guardian")}</small><strong>{format(guardian.guardianPower)}</strong></div>
           <span>=</span>
-          <div className={guardian.deficit ? "bad-text" : "good-text"}><small>Thiếu hụt</small><strong>{guardian.deficit}</strong></div>
+          <div className={guardian.deficit ? "bad-text" : "good-text"}><small>{t("overview.deficit")}</small><strong>{guardian.deficit}</strong></div>
         </div>
       </Card>
-      <Card title="Việc đáng chú ý" eyebrow="CẢNH BÁO & CƠ HỘI">
-        {!alerts.length && <div className="success-banner">Gia tộc đang vận hành ổn định.</div>}
+      <Card title={t("overview.attention")} eyebrow={t("overview.alerts")}>
+        {!alerts.length && <div className="success-banner">{t("overview.stable")}</div>}
         {alerts.map(item => <div className={`alert ${item.tone}`} key={item.title}><strong>{item.title}</strong><span>{item.body}</span></div>)}
         {family.immortalPath.unlocked && <div className="alert spirit"><strong>{family.immortalPath.contactName ?? "Tiên duyên đã mở"}</strong><span>Favor {format(family.immortalPath.favor)} · Visibility {format(family.immortalPath.visibility)}</span></div>}
       </Card>
     </div>
     <div className="three-col">
-      <Card title="Trụ cột" eyebrow="VÕ ĐẠO">
+      <Card title={t("overview.pillar")} eyebrow={t("overview.martial")}>
         {summary.pillar ? <button className="person-feature" onClick={() => selectPerson(summary.pillar!.id)}>
-          <span className="avatar">Võ</span><span><b>{nameOf(summary.pillar)}</b><small>{MARTIAL_RANK_NAMES[summary.pillar.martialRank]} · Võ {format(summary.pillar.skills.martialArts)}</small></span>
-        </button> : <Empty>Chưa có võ giả.</Empty>}
+          <span className="avatar">Võ</span><span><b>{nameOf(summary.pillar)}</b><small>{martialRankName(summary.pillar.martialRank)} · Võ {format(summary.pillar.skills.martialArts)}</small></span>
+        </button> : <Empty>{t("overview.noFighter")}</Empty>}
       </Card>
-      <Card title="Tiên lộ" eyebrow="TU HÀNH">
+      <Card title={t("overview.path")} eyebrow={t("overview.cultivation")}>
         {summary.strongestCultivator ? <button className="person-feature spirit" onClick={() => selectPerson(summary.strongestCultivator!.id)}>
-          <span className="avatar">Tiên</span><span><b>{nameOf(summary.strongestCultivator)}</b><small>{cultivationName(summary.strongestCultivator)} · {DUTY_NAMES[summary.strongestCultivator.cultivation!.duty]}</small></span>
-        </button> : <Empty>Chưa có người nhập đạo.</Empty>}
+          <span className="avatar">Tiên</span><span><b>{nameOf(summary.strongestCultivator)}</b><small>{cultivationLabel(summary.strongestCultivator.cultivation?.realm, summary.strongestCultivator.cultivation?.layer)} · {dutyName(summary.strongestCultivator.cultivation!.duty)}</small></span>
+        </button> : <Empty>{t("overview.noCultivator")}</Empty>}
       </Card>
-      <Card title="Quản trị" eyebrow="ỦY QUYỀN">
-        <label>Chế độ
+      <Card title={t("overview.governance")} eyebrow={t("overview.delegate")}>
+        <label>{t("overview.mode")}
           <select value={family.governanceMode} onChange={event => void run({ type: "SET_GOVERNANCE_MODE", mode: event.target.value as GovernanceMode })}>
-            <option value="manual">Thủ công</option><option value="assisted">Hỗ trợ</option><option value="full_autonomy">Toàn quyền</option>
+            <option value="manual">{t("governance.manual")}</option><option value="assisted">{t("governance.assisted")}</option><option value="full_autonomy">{t("governance.full_autonomy")}</option>
           </select>
         </label>
-        {family.governanceMode !== "full_autonomy" && <label>Đường lối
+        {family.governanceMode !== "full_autonomy" && <label>{t("overview.strategy")}
           <select value={family.activeStrategy} onChange={event => void run({ type: "SET_FAMILY_STRATEGY", strategy: event.target.value as FamilyStrategy })}>
-            <option value="survival">Sinh tồn</option><option value="prosperity">Thương nghiệp</option><option value="education">Giáo dục</option><option value="martial">Võ bị</option>
+            <option value="survival">{t("strategy.survival")}</option><option value="prosperity">{t("strategy.prosperity")}</option><option value="education">{t("strategy.education")}</option><option value="martial">{t("strategy.martial")}</option>
           </select>
         </label>}
         {family.governanceMode === "full_autonomy" && <div className="autonomy-status">
@@ -134,14 +132,14 @@ function Overview({ state, run, selectPerson, reports }: ScreenProps) {
         </div>}
       </Card>
     </div>
-    <Card title="Quyết sách gần đây" eyebrow="TOÀN QUYỀN GIẢI THÍCH">
-      {!decisions.length ? <Empty>Chưa có quyết sách tự động.</Empty> : <div className="timeline">
+    <Card title={t("overview.recentDecisions")} eyebrow={t("overview.explain")}>
+      {!decisions.length ? <Empty>{t("overview.noDecisions")}</Empty> : <div className="timeline">
         {decisions.map((decision, index) => <div className="timeline-item" key={`${decision.month}-${decision.day}-${index}`}>
           <i /><div><small>Tháng {decision.month}, ngày {decision.day} · {decision.decidedBy === "leader" ? "Tộc trưởng" : "Quản gia"}</small><b>{decision.action}</b><p>{decision.reason}</p></div>
         </div>)}
       </div>}
     </Card>
-    {reports[0] && <Card title={reports[0].title} eyebrow="BÁO CÁO KỲ GẦN NHẤT"><ul className="report-list">{reports[0].lines.map(line => <li key={line}>{line}</li>)}</ul></Card>}
+    {reports[0] && <Card title={reports[0].title} eyebrow={t("overview.latestReport")}><ul className="report-list">{reports[0].lines.map(line => <li key={line}>{line}</li>)}</ul></Card>}
   </div>;
 }
 
@@ -158,29 +156,29 @@ function Members({ state, run, selectPerson }: ScreenProps) {
   }).sort((a, b) => Number(Boolean(b.cultivation)) - Number(Boolean(a.cultivation)) || MARTIAL_RANK_ORDER.indexOf(b.martialRank) - MARTIAL_RANK_ORDER.indexOf(a.martialRank) || ageOf(a, state.clock.totalMonths) - ageOf(b, state.clock.totalMonths)), [state, query, kind]);
   const rowHeight = 58; const start = Math.max(0, Math.floor(scrollTop / rowHeight) - 3); const visible = members.slice(start, start + 18);
   return <div className="screen">
-    <header className="screen-title"><div><span className="kicker">SỔ BỘ GIA TỘC</span><h2>Nhân khẩu</h2></div><b>{members.length} người</b></header>
+    <header className="screen-title"><div><span className="kicker">{t("members.kicker")}</span><h2>{t("members.title")}</h2></div><b>{t("members.count", { count: members.length })}</b></header>
     <div className="toolbar">
-      <input placeholder="Tìm tên hoặc ID…" value={query} onChange={event => setQuery(event.target.value)} />
+      <input placeholder={t("members.search")} value={query} onChange={event => setQuery(event.target.value)} />
       <select value={kind} onChange={event => setKind(event.target.value)}>
-        <option value="all">Tất cả người sống</option><option value="clan">Tộc nhân</option><option value="servant">Nhân sự thuê</option><option value="martial">Võ giả</option><option value="cultivator">Tu sĩ</option>
+        <option value="all">{t("members.all")}</option><option value="clan">{t("members.clan")}</option><option value="servant">{t("members.servants")}</option><option value="martial">{t("members.fighters")}</option><option value="cultivator">{t("members.cultivators")}</option>
       </select>
     </div>
-    <div className="people-head"><span>Nhân vật</span><span>Tuổi</span><span>Cảnh giới</span><span>Trí / Sức / Võ</span><span>Nhiệm vụ</span><span /></div>
+    <div className="people-head"><span>{t("members.character")}</span><span>{t("members.age")}</span><span>{t("members.realm")}</span><span>{t("members.stats")}</span><span>{t("members.duty")}</span><span /></div>
     <div className="virtual-list" onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
       <div style={{ height: members.length * rowHeight, position: "relative" }}>
         <div style={{ transform: `translateY(${start * rowHeight}px)` }}>
           {visible.map(person => <div className="person-row" key={person.id} style={{ height: rowHeight }}>
             <button className="person-name" onClick={() => selectPerson(person.id)}><span className={`mini-avatar ${person.cultivation ? "spirit" : ""}`}>{person.cultivation ? "T" : person.identity.gender === "male" ? "♂" : "♀"}</span><span><b>{nameOf(person)}</b><small>{person.householdRole === "servant" ? person.servantEmployment?.contractKind === "martial_retainer" ? "Võ khách" : "Người hầu" : String(person.id).slice(0, 18)}</small></span></button>
             <span>{ageOf(person, state.clock.totalMonths)}</span>
-            <span><b>{person.cultivation ? cultivationName(person) : MARTIAL_RANK_NAMES[person.martialRank]}</b>{person.cultivation && <small>{person.cultivation.affiliation === "clan" ? "Tại gia" : "Tông môn"}</small>}</span>
+            <span><b>{person.cultivation ? cultivationLabel(person.cultivation.realm, person.cultivation.layer) : martialRankName(person.martialRank)}</b>{person.cultivation && <small>{t(`affiliation.${person.cultivation.affiliation}`)}</small>}</span>
             <span>{format(person.attributes.intelligence, 0)} / {format(person.attributes.health, 0)} / {format(person.skills.martialArts, 0)}</span>
-            <span>{person.cultivation ? DUTY_NAMES[person.cultivation.duty] : person.occupation ? OCCUPATION_NAMES[person.occupation] : "Nội vụ"}</span>
-            <button className="ghost small" onClick={() => selectPerson(person.id)}>Chi tiết</button>
+            <span>{person.cultivation ? dutyName(person.cultivation.duty) : person.occupation ? occupationName(person.occupation) : t("unassigned")}</span>
+            <button className="ghost small" onClick={() => selectPerson(person.id)}>{t("members.detail")}</button>
           </div>)}
         </div>
       </div>
     </div>
-    <p className="hint">Danh sách được render theo vùng nhìn để vẫn mượt khi gia tộc có hàng trăm người.</p>
+    <p className="hint">{t("members.hint")}</p>
   </div>;
 }
 
@@ -188,7 +186,7 @@ function Economy({ state, run }: ScreenProps) {
   const summary = selectFamilySummary(state); const counts = selectOccupationCounts(state); const family = summary.family;
   const [price, setPrice] = useState(5); const [retainerRank, setRetainerRank] = useState<MartialRank>("body_tempering");
   return <div className="screen">
-    <header className="screen-title"><div><span className="kicker">THU CHI & NHÂN LỰC</span><h2>Kinh tế</h2></div></header>
+    <header className="screen-title"><div><span className="kicker">{t("economy.kicker")}</span><h2>{t("economy.title")}</h2></div></header>
     <div className="metrics-grid compact">
       <Metric label="Ngân quỹ" value={format(family.treasury, 2)} tone="gold" />
       <Metric label="Lương thực" value={format(family.food)} sub={`${format(summary.foodMonths)} tháng`} />
@@ -198,14 +196,14 @@ function Economy({ state, run }: ScreenProps) {
     <div className="two-col">
       <Card title="Phân bổ lao động" eyebrow="NGƯỜI PHÀM">
         <div className="occupation-grid">
-          {(["farmer", "trader", "teacher", "scholar", "physician", "trainer", "artisan", "cultivator"] as Occupation[]).map(id => <div key={id}><span>{OCCUPATION_NAMES[id]}</span><b>{counts[id]}</b></div>)}
+          {(["farmer", "trader", "teacher", "scholar", "physician", "trainer", "artisan", "cultivator"] as Occupation[]).map(id => <div key={id}><span>{occupationName(id)}</span><b>{counts[id]}</b></div>)}
           <div><span>Nội vụ</span><b>{counts.unassigned}</b></div>
         </div>
         <p className="hint">Tu sĩ dùng nhiệm vụ tiên đạo riêng và không được tính vào nghề phàm tục.</p>
       </Card>
       <Card title="Nhân sự thuê" eyebrow="HỢP ĐỒNG">
         <div className="inline-form"><label>Người hầu · giá<input type="number" min={1} max={10} value={price} onChange={event => setPrice(Number(event.target.value))} /></label><button onClick={() => void run({ type: "HIRE_SERVANT", price })}>Tuyển</button></div>
-        <div className="inline-form"><label>Võ khách<select value={retainerRank} onChange={event => setRetainerRank(event.target.value as MartialRank)}>{MARTIAL_RANK_ORDER.slice(1, 9).map(rank => <option value={rank} key={rank}>{MARTIAL_RANK_NAMES[rank]}</option>)}</select></label><button onClick={() => void run({ type: "HIRE_MARTIAL_RETAINER", rank: retainerRank })}>Ký hợp đồng</button></div>
+        <div className="inline-form"><label>{t("economy.retainer")}<select value={retainerRank} onChange={event => setRetainerRank(event.target.value as MartialRank)}>{MARTIAL_RANK_ORDER.slice(1, 9).map(rank => <option value={rank} key={rank}>{martialRankName(rank)}</option>)}</select></label><button onClick={() => void run({ type: "HIRE_MARTIAL_RETAINER", rank: retainerRank })}>{t("economy.sign")}</button></div>
         <div className="mini-stats"><span>{summary.servants.length} người thuê</span><span>{format(summary.wages)} tiền lương/tháng</span></div>
       </Card>
     </div>
@@ -225,16 +223,16 @@ function Martial({ state, run, selectPerson }: ScreenProps) {
   const summary = selectFamilySummary(state); const family = summary.family;
   const fighters = [...summary.living].filter(person => person.martialRank !== "ordinary").sort((a, b) => MARTIAL_RANK_ORDER.indexOf(b.martialRank) - MARTIAL_RANK_ORDER.indexOf(a.martialRank) || b.skills.martialArts - a.skills.martialArts);
   return <div className="screen">
-    <header className="screen-title"><div><span className="kicker">VÕ MẠCH TRUYỀN THỪA</span><h2>Võ đạo</h2></div><b>{fighters.length} võ giả</b></header>
+    <header className="screen-title"><div><span className="kicker">{t("martial.kicker")}</span><h2>{t("martial.title")}</h2></div><b>{t("martial.fighters", { count: fighters.length })}</b></header>
     <div className="metrics-grid compact">
-      <Metric label="Đỉnh hiện tại" value={summary.pillar ? MARTIAL_RANK_NAMES[summary.pillar.martialRank] : "—"} sub={summary.pillar ? nameOf(summary.pillar) : ""} />
-      <Metric label="Đỉnh lịch sử" value={MARTIAL_RANK_NAMES[family.lineage.highestMartialRank]} />
+      <Metric label={t("martial.currentPeak")} value={summary.pillar ? martialRankName(summary.pillar.martialRank) : t("none")} sub={summary.pillar ? nameOf(summary.pillar) : ""} />
+      <Metric label={t("martial.historicPeak")} value={martialRankName(family.lineage.highestMartialRank)} />
       <Metric label="Võ đường" value={`Cấp ${family.projects.martial_hall}/3`} />
       <Metric label="Bí kíp" value={Object.keys(state.martialArts).length} />
     </div>
     <div className="two-col">
       <Card title="Cường giả dẫn đầu" eyebrow="XẾP HẠNG">
-        <div className="rank-list">{fighters.slice(0, 12).map((person, index) => <button key={person.id} onClick={() => selectPerson(person.id)}><i>{index + 1}</i><span><b>{nameOf(person)}</b><small>Võ {format(person.skills.martialArts, 0)} · Sức {format(person.attributes.health, 0)}</small></span><strong>{MARTIAL_RANK_NAMES[person.martialRank]}</strong></button>)}</div>
+        <div className="rank-list">{fighters.slice(0, 12).map((person, index) => <button key={person.id} onClick={() => selectPerson(person.id)}><i>{index + 1}</i><span><b>{nameOf(person)}</b><small>Võ {format(person.skills.martialArts, 0)} · Sức {format(person.attributes.health, 0)}</small></span><strong>{martialRankName(person.martialRank)}</strong></button>)}</div>
       </Card>
       <Card title="Tàng thư võ học" eyebrow="BÍ KÍP">
         <div className="art-list">{Object.values(state.martialArts).map(art => <div key={art.id}><span className="art-seal">Võ</span><span><b>{art.name}</b><small>{art.difficulty} · {art.heritage ?? "cơ sở"}</small><p>{art.description}</p></span></div>)}</div>
@@ -242,7 +240,7 @@ function Martial({ state, run, selectPerson }: ScreenProps) {
     </div>
     <Card title="Đang hành động" eyebrow="BẾ QUAN & LỊCH LUYỆN">
       <div className="activity-grid">
-        {fighters.filter(person => person.martialRetreat || person.martialSearch || person.martialJourney).slice(0, 12).map(person => <button key={person.id} onClick={() => selectPerson(person.id)}><b>{nameOf(person)}</b><span>{person.martialRetreat ? `Bế quan → ${MARTIAL_RANK_NAMES[person.martialRetreat.targetRank]} · ${person.martialRetreat.remainingDays} ngày` : person.martialSearch ? `Tìm võ học · ${person.martialSearch.remainingDays} ngày` : `Cầu đạo · ${person.martialJourney!.remainingDays} ngày`}</span></button>)}
+        {fighters.filter(person => person.martialRetreat || person.martialSearch || person.martialJourney).slice(0, 12).map(person => <button key={person.id} onClick={() => selectPerson(person.id)}><b>{nameOf(person)}</b><span>{person.martialRetreat ? `Bế quan → ${martialRankName(person.martialRetreat.targetRank)} · ${person.martialRetreat.remainingDays} ngày` : person.martialSearch ? `Tìm võ học · ${person.martialSearch.remainingDays} ngày` : `Cầu đạo · ${person.martialJourney!.remainingDays} ngày`}</span></button>)}
         {!fighters.some(person => person.martialRetreat || person.martialSearch || person.martialJourney) && <Empty>Không có hoạt động võ đạo dài ngày.</Empty>}
       </div>
     </Card>
@@ -269,7 +267,7 @@ function Immortal({ state, run, selectPerson }: ScreenProps) {
       <Metric label="Linh thực" value={format(family.spiritFood)} />
       <Metric label="Linh điền" value={`Cấp ${family.immortalPath.spiritFieldLevel}/5`} />
       <Metric label="Guardian" value={`${format(guardian.guardianPower)}/${guardian.threatPower}`} sub={guardian.deficit ? `Thiếu ${guardian.deficit}` : "Đủ sức trấn thủ"} />
-      <Metric label="Tu sĩ" value={summary.cultivators.length} sub={summary.strongestCultivator ? cultivationName(summary.strongestCultivator) : "Chưa có"} />
+      <Metric label="Tu sĩ" value={summary.cultivators.length} sub={summary.strongestCultivator ? cultivationLabel(summary.strongestCultivator.cultivation?.realm, summary.strongestCultivator.cultivation?.layer) : "Chưa có"} />
     </div>
     {guardian.threatPower > 0 && <Card title="Đánh giá áp lực" eyebrow="PHÒNG THỦ TIÊN ĐẠO" tone={guardian.deficit ? "danger-card" : ""}>
       <div className="guardian-line large"><div><small>Áp lực</small><strong>{guardian.threatPower}</strong></div><span>−</span><div><small>Guardian</small><strong>{format(guardian.guardianPower)}</strong></div><span>=</span><div><small>Thiếu hụt</small><strong>{guardian.deficit}</strong></div></div>
@@ -281,12 +279,12 @@ function Immortal({ state, run, selectPerson }: ScreenProps) {
           const benefit = selectCharacterBenefits(state, person.id)!; const breakthrough = selectBreakthrough(state, person.id);
           const target = breakthrough.target; const targetLabel = target ? target.realm === "qi_sensing" ? "Dẫn Khí" : target.realm === "foundation_establishment" ? "Trúc Cơ" : target.realm === "qi_refining" ? `Luyện Khí tầng ${target.layer}` : "Khai linh" : "Đã đạt trần";
           return <div key={person.id} className="cultivator">
-            <button className="cultivator-name" onClick={() => selectPerson(person.id)}><span className="avatar">Tiên</span><span><b>{nameOf(person)}</b><small>{cultivationName(person)} · {person.cultivation!.affiliation === "clan" ? "Tại gia" : "Tông môn"}</small></span></button>
+            <button className="cultivator-name" onClick={() => selectPerson(person.id)}><span className="avatar">Tiên</span><span><b>{nameOf(person)}</b><small>{cultivationLabel(person.cultivation?.realm, person.cultivation?.layer)} · {person.cultivation!.affiliation === "clan" ? "Tại gia" : "Tông môn"}</small></span></button>
             <div className="cultivation-stats"><span>Sức mạnh <b>{format(benefit.power)}</b></span><span>Linh thực <b>{benefit.spiritDemand}/tháng</b></span><span>Ổn định <b>{format(person.cultivation!.stability)}%</b></span></div>
             <Progress value={person.cultivation!.progress} max={target?.progress ?? Math.max(1, person.cultivation!.progress)} tone="spirit" />
             <small className="breakthrough-hint">{target ? `${format(person.cultivation!.progress)}/${target.progress} tiến độ · ${targetLabel} cần ${target.cost} linh thực, ${target.days} ngày, rủi ro ${format(target.risk * 100)}%` : "Đã đạt trần cảnh giới hiện tại."}</small>
             <div className="inline-form">
-              <select value={person.cultivation!.duty} onChange={event => void run({ type: "SET_CULTIVATION_DUTY", characterId: person.id, duty: event.target.value as CultivationDuty })}>{(Object.keys(DUTY_NAMES) as CultivationDuty[]).map(duty => <option key={duty} value={duty}>{DUTY_NAMES[duty]}</option>)}</select>
+              <select value={person.cultivation!.duty} onChange={event => void run({ type: "SET_CULTIVATION_DUTY", characterId: person.id, duty: event.target.value as CultivationDuty })}>{(["cultivate", "guard", "teach", "spirit_farming", "sect_service", "conceal"] as CultivationDuty[]).map(duty => <option key={duty} value={duty}>{dutyName(duty)}</option>)}</select>
               <button className="ghost" disabled={!breakthrough.canStart} title={breakthrough.blockReason} onClick={() => void run({ type: "START_CULTIVATION_BREAKTHROUGH", characterId: person.id })}>{person.cultivation!.breakthrough ? "Đang phá cảnh" : "Phá cảnh"}</button>
             </div>
             {!breakthrough.canStart && breakthrough.blockReason && <small className="blocked-reason">{breakthrough.blockReason}</small>}
@@ -338,7 +336,7 @@ function Projects({ state, run }: ScreenProps) {
     <header className="screen-title"><div><span className="kicker">CƠ NGHIỆP TRƯỜNG TỒN</span><h2>Công trình</h2></div></header>
     <Card title="Kế hoạch đầu tư Toàn quyền" eyebrow="NGÂN SÁCH PHÁT TRIỂN">
       <div className="development-strip"><div><small>Ngân quỹ</small><b>{format(family.treasury, 0)}</b></div><div><small>Quỹ an toàn</small><b>{format(development.reserve, 0)}</b></div><div><small>Vốn khả dụng</small><b>{format(development.surplus, 0)}</b></div><div><small>Suất xây mỗi quý</small><b>{development.slots}</b></div></div>
-      {development.next ? <div className="investment-next"><strong>Ưu tiên kế tiếp: {PROJECT_NAMES[development.next.projectId]}</strong><span>{development.next.reason}</span><small>{development.next.cost} tiền · {development.next.contributionCost} công đức</small></div> : <p>Chưa có công trình tự động hợp lệ; xem lý do trên từng thẻ.</p>}
+      {development.next ? <div className="investment-next"><strong>Ưu tiên kế tiếp: {projectName(development.next.projectId)}</strong><span>{development.next.reason}</span><small>{development.next.cost} tiền · {development.next.contributionCost} công đức</small></div> : <p>Chưa có công trình tự động hợp lệ; xem lý do trên từng thẻ.</p>}
     </Card>
     <div className="project-grid">{development.projects.map(project => <Card key={project.projectId} title={project.name} eyebrow={project.projectId === "martial_hall" ? "VÕ HỌC" : project.projectId === "housing" ? "GIA TRẠCH" : "CƠ NGHIỆP"}>
       <div className="project-level">Cấp <strong>{project.currentLevel}</strong><span>/{project.maxLevel ?? "∞"}</span></div>
@@ -384,18 +382,18 @@ function CharacterDrawer({ state, id, close, run }: { state: GameState; id: Char
       <div className={`profile-head ${person.cultivation ? "spirit" : ""}`}><span className="avatar large">{person.cultivation ? "Tiên" : "Võ"}</span><div><small>{person.householdRole === "servant" ? "NHÂN SỰ THUÊ" : `ĐỜI THỨ ${person.identity.generation}`}</small><h2>{nameOf(person)}</h2><p>{ageOf(person, state.clock.totalMonths)} tuổi · {person.identity.gender === "male" ? "Nam" : "Nữ"}</p></div></div>
       <div className="drawer-metrics"><Metric label="Trí" value={format(person.attributes.intelligence, 0)} /><Metric label="Sức" value={format(person.attributes.health, 0)} /><Metric label="Võ" value={format(person.skills.martialArts, 0)} /></div>
       <Card title="Cảnh giới" eyebrow="NĂNG LỰC">
-        <div className="detail-pair"><span>Võ đạo</span><b>{MARTIAL_RANK_NAMES[person.martialRank]}</b></div>
-        <div className="detail-pair"><span>Tiên đạo</span><b>{person.cultivation ? cultivationName(person) : "Chưa nhập đạo"}</b></div>
+        <div className="detail-pair"><span>Võ đạo</span><b>{martialRankName(person.martialRank)}</b></div>
+        <div className="detail-pair"><span>Tiên đạo</span><b>{person.cultivation ? cultivationLabel(person.cultivation.realm, person.cultivation.layer) : "Chưa nhập đạo"}</b></div>
         <div className="detail-pair"><span>Cống hiến</span><b>{format(person.contributionPoints)} hiện có · {format(person.totalContributionPoints ?? person.contributionPoints)} tích lũy</b></div>
         {person.servantEmployment && <><div className="detail-pair"><span>Hợp đồng</span><b>{person.servantEmployment.contractKind === "martial_retainer" ? "Võ khách" : "Người hầu"}</b></div><div className="detail-pair"><span>Lương</span><b>{person.servantEmployment.monthlyWage ?? 1}/tháng</b></div></>}
       </Card>
       {benefits && <Card title="Lợi ích cho gia tộc" eyebrow="PAYOFF HIỆN TẠI"><ul className="benefit-list">{benefits.lines.map(line => <li key={line}>{line}</li>)}</ul></Card>}
       {person.cultivation ? <Card title="Điều phối tiên đạo" eyebrow={`${person.cultivation.affiliation === "clan" ? "TẠI GIA" : "TÔNG MÔN"} · ỔN ĐỊNH ${format(person.cultivation.stability)}%`}>
         {breakthrough?.target ? <div className="breakthrough-hint"><b>{breakthrough.target.realm === "foundation_establishment" ? "Trúc Cơ" : breakthrough.target.realm === "qi_refining" ? `Luyện Khí tầng ${breakthrough.target.layer}` : "Dẫn Khí"}</b><span>{format(person.cultivation.progress)}/{breakthrough.target.progress} tiến độ · {breakthrough.target.cost} linh thực · {breakthrough.target.days} ngày · rủi ro {format(breakthrough.target.risk * 100)}%</span>{!breakthrough.canStart && breakthrough.blockReason && <small className="blocked-reason">{breakthrough.blockReason}</small>}</div> : <p>Đã đạt trần cảnh giới hiện tại.</p>}
-        <label>Nhiệm vụ<select value={person.cultivation.duty} onChange={event => void run({ type: "SET_CULTIVATION_DUTY", characterId: id, duty: event.target.value as CultivationDuty })}>{(Object.keys(DUTY_NAMES) as CultivationDuty[]).map(duty => <option value={duty} key={duty}>{DUTY_NAMES[duty]}</option>)}</select></label>
+        <label>Nhiệm vụ<select value={person.cultivation.duty} onChange={event => void run({ type: "SET_CULTIVATION_DUTY", characterId: id, duty: event.target.value as CultivationDuty })}>{(["cultivate", "guard", "teach", "spirit_farming", "sect_service", "conceal"] as CultivationDuty[]).map(duty => <option value={duty} key={duty}>{dutyName(duty)}</option>)}</select></label>
         <button disabled={!breakthrough?.canStart} onClick={() => void run({ type: "START_CULTIVATION_BREAKTHROUGH", characterId: id })}>{person.cultivation.breakthrough ? "Đang phá cảnh" : breakthrough?.canStart ? "Bắt đầu phá cảnh" : "Chưa thể phá cảnh"}</button>
       </Card> : <Card title="Thao tác" eyebrow="PHÂN CÔNG & TU LUYỆN">
-        <label>Nghề<select value={occupation} onChange={event => setOccupation(event.target.value as Occupation)}>{(["farmer", "trader", "teacher", "scholar", "physician", "trainer", "artisan"] as Occupation[]).map(item => <option key={item} value={item}>{OCCUPATION_NAMES[item]}</option>)}</select></label>
+        <label>Nghề<select value={occupation} onChange={event => setOccupation(event.target.value as Occupation)}>{(["farmer", "trader", "teacher", "scholar", "physician", "trainer", "artisan"] as Occupation[]).map(item => <option key={item} value={item}>{occupationName(item)}</option>)}</select></label>
         <div className="drawer-actions"><button onClick={() => void run({ type: "SET_OCCUPATION", characterId: id, occupation })}>Gán nghề</button><button className="ghost" onClick={() => void run({ type: "START_MARTIAL_BREAKTHROUGH", characterId: id })}>Phá cảnh võ đạo</button><button className="ghost" onClick={() => void run({ type: "SEARCH_MARTIAL_ART", characterId: id })}>Tìm võ học</button>{firstArt && <button className="ghost" onClick={() => void run({ type: "PRACTICE_MARTIAL_ART", characterId: id, martialArtId: firstArt, days: 30 })}>Luyện 30 ngày</button>}</div>
         {family.immortalPath.aptitudeTestingUnlocked && <button className="spirit-button" onClick={() => void run({ type: "TEST_SPIRITUAL_APTITUDE", characterId: id })}>Thử linh căn</button>}
       </Card>}
@@ -415,7 +413,7 @@ export function App() {
   const [state, setState] = useState<GameState | null>(null); const [tab, setTab] = useState<TabId>("overview");
   const [reports, setReports] = useState<GameReport[]>([]); const [selected, setSelected] = useState<CharacterId>();
   const [busy, setBusy] = useState(false); const [progress, setProgress] = useState<{ completed: number; total: number }>();
-  const [error, setError] = useState(""); const [seed, setSeed] = useState("normal-001"); const importRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState(""); const [seed, setSeed] = useState("normal-001"); const [locale, setLocaleState] = useState<Locale>(() => loadLocale()); const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     client.onProgress = (completed, total) => setProgress({ completed, total });
@@ -437,7 +435,7 @@ export function App() {
   }
 
   async function newGame(): Promise<void> {
-    if (state && !window.confirm("Tạo game mới? Save tự động hiện tại sẽ bị thay thế.")) return;
+    if (state && !window.confirm(t("game.confirmNew"))) return;
     setBusy(true); setError("");
     try { const result = await client.create(seed); setState(result.state); setReports([]); localStorage.setItem(SAVE_KEY, result.save); }
     catch (errors) { setError((errors as GameError[]).map(item => item.message).join(" ")); }
@@ -457,37 +455,38 @@ export function App() {
     finally { setBusy(false); if (importRef.current) importRef.current.value = ""; }
   }
 
-  if (!state) return <div className="boot"><span className="seal">Phạm</span><h1>Đang khai mở gia phả…</h1></div>;
+  if (!state) return <div className="boot"><span className="seal">Phạm</span><h1>{t("game.boot")}</h1></div>;
   const summary = selectFamilySummary(state); const family = summary.family;
   const screenProps: ScreenProps = { state, run, selectPerson: setSelected, reports };
   return <div className="app">
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">P</span><div><b>PHẠM GIA KÝ</b><small>Gia tộc tu tiên ký</small></div></div>
-      <nav>{tabs.map(item => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)}><i>{item.icon}</i><span>{item.label}</span>{item.id === "immortal" && family.immortalPath.visibility >= 65 && <em />}</button>)}</nav>
+      <div className="brand"><span className="brand-mark">P</span><div><b>PHẠM GIA KÝ</b><small>{t("app.subtitle")}</small></div></div>
+      <nav>{tabs.map(item => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)}><i>{item.icon}</i><span>{t(item.key)}</span>{item.id === "immortal" && family.immortalPath.visibility >= 65 && <em />}</button>)}</nav>
       <div className="sidebar-bottom">
         <div className="mode-chip"><small>QUẢN TRỊ</small><b>{family.governanceMode === "full_autonomy" ? "Toàn quyền" : family.governanceMode === "assisted" ? "Hỗ trợ" : "Thủ công"}</b><span>{family.activeStrategy === "survival" ? "Sinh tồn" : family.activeStrategy === "prosperity" ? "Thương nghiệp" : family.activeStrategy === "education" ? "Giáo dục" : "Võ bị"}</span></div>
-        <button className="save-button" onClick={exportSave}>⇩ Xuất save</button>
-        <button className="save-button" onClick={() => importRef.current?.click()}>⇧ Nạp save</button>
+        <label className="language-select">{t("language")}<select value={locale} onChange={event => { const next = event.target.value as Locale; setLocale(next); setLocaleState(next); }}><option value="vi">{t("language.vi")}</option><option value="en">{t("language.en")}</option></select></label>
+        <button className="save-button" onClick={exportSave}>{t("save.export")}</button>
+        <button className="save-button" onClick={() => importRef.current?.click()}>{t("save.import")}</button>
         <input ref={importRef} hidden type="file" accept=".json,application/json" onChange={event => event.target.files?.[0] && void importSave(event.target.files[0])} />
         <div className="new-game">
-          <input value={seed} onChange={event => setSeed(event.target.value)} aria-label="Seed game mới" />
-          <button onClick={() => void newGame()}>Tạo game mới</button>
+          <input value={seed} onChange={event => setSeed(event.target.value)} aria-label={t("game.seed")} />
+          <button onClick={() => void newGame()}>{t("game.new")}</button>
         </div>
       </div>
     </aside>
     <main>
       <header className="topbar">
-        <div className="date-block"><small>THIÊN LỊCH</small><b>Năm {state.clock.year}</b><span>Tháng {state.clock.month} · Ngày {state.clock.day}</span></div>
-        <div className="top-resources"><span><i>Dân</i><b>{summary.population}</b><small>/{summary.capacity}</small></span><span><i>Lương</i><b>{format(summary.foodMonths)}</b><small>tháng</small></span><span><i>Quỹ</i><b>{format(family.treasury, 0)}</b><small>tiền</small></span><span className="spirit"><i>Linh</i><b>{format(family.spiritFood)}</b><small>linh thực</small></span></div>
+        <div className="date-block"><small>{t("calendar")}</small><b>{t("year", { year: state.clock.year })}</b><span>{t("date", { month: state.clock.month, day: state.clock.day })}</span></div>
+        <div className="top-resources"><span><i>{t("resource.people")}</i><b>{summary.population}</b><small>/{summary.capacity}</small></span><span><i>{t("resource.food")}</i><b>{format(summary.foodMonths)}</b><small>{t("month")}</small></span><span><i>{t("resource.treasury")}</i><b>{format(family.treasury, 0)}</b><small>{t("resource.money")}</small></span><span className="spirit"><i>{t("resource.spirit")}</i><b>{format(family.spiritFood)}</b><small>{t("resource.spiritFood")}</small></span></div>
         <div className="advance">
-          <button disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 1 })}>+1 tháng</button>
-          <button disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 12 })}>+1 năm</button>
-          <button className="ghost" disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 120 })}>+10 năm</button>
+          <button disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 1 })}>{t("advance.month")}</button>
+          <button disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 12 })}>{t("advance.year")}</button>
+          <button className="ghost" disabled={busy || Boolean(state.gameOver)} onClick={() => void run({ type: "ADVANCE_TIME", months: 120 })}>{t("advance.decade")}</button>
         </div>
       </header>
-      {busy && <div className="busy-bar"><i style={{ width: progress ? `${pct(progress.completed, progress.total)}%` : "24%" }} /><span>{progress ? `Đang mô phỏng ${progress.completed}/${progress.total} tháng` : "Đang xử lý quyết sách…"}</span>{progress && <button onClick={() => client.cancel()}>Hủy</button>}</div>}
+      {busy && <div className="busy-bar"><i style={{ width: progress ? `${pct(progress.completed, progress.total)}%` : "24%" }} /><span>{progress ? t("busy.progress", progress) : t("busy.action")}</span>{progress && <button onClick={() => client.cancel()}>{t("cancel")}</button>}</div>}
       {error && <div className="toast error"><span>{error}</span><button onClick={() => setError("")}>×</button></div>}
-      {state.gameOver && <div className="toast error"><span>Gia tộc đã tuyệt tự vào tháng {state.gameOver.month}.</span></div>}
+      {state.gameOver && <div className="toast error"><span>{t("game.over", { month: state.gameOver.month })}</span></div>}
       <div className="content">
         {tab === "overview" && <Overview {...screenProps} />}
         {tab === "members" && <Members {...screenProps} />}

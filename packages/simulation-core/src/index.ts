@@ -45,7 +45,11 @@ function hashSeed(seed: string): number {
 function spiritualAptitudeFor(seed: string, id: string, lineageBonus = 0): SpiritualAptitude {
   const roll = (hashSeed(`${seed}|spiritual-aptitude|${id}`) >>> 0) / 4294967296;
   const bonus = Math.max(0, Math.min(.02, lineageBonus));
-  return roll < .002 + bonus * .05 ? "high" : roll < .006 + bonus * .2 ? "medium" : roll < .018 + bonus ? "low" : roll < .04 + bonus ? "faint" : "none";
+  // A compact Full-Autonomy clan only produces a few dozen candidates in a
+  // century.  Keep exceptional roots rare, but make a faint root common
+  // enough that an established immortal path is not routinely orphaned by
+  // one elder's death.
+  return roll < .003 + bonus * .05 ? "high" : roll < .011 + bonus * .2 ? "medium" : roll < .035 + bonus ? "low" : roll < .10 + bonus ? "faint" : "none";
 }
 
 export function createRandomState(seed: string): RandomState {
@@ -150,6 +154,7 @@ function processBirths(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   const adults = Object.values(state.characters).filter(c => isAdult(c, state.clock.totalMonths) && c.identity.gender === "female" && activeSpouses(state, c).length > 0 && age(c, state.clock.totalMonths) <= 42);
   for (const mother of adults) {
+    if (fullAutonomy(family) && !populationEmergency(state) && livingPopulation(state) >= autonomousPopulationTarget(state)) break;
     const minimumBirthFoodMonths = fullAutonomy(family) && populationEmergency(state) ? 9 : 12;
     if (livingPopulation(state) >= housingCapacity(state) || foodMonths(state) < minimumBirthFoodMonths) break;
     const birthChance = 0.012 * (fullAutonomy(family) && populationEmergency(state) ? 1.5 : 1);
@@ -182,10 +187,22 @@ function processBirths(state: GameState, events: DomainEvent[]): void {
 function processMarriages(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   if (livingPopulation(state) >= housingCapacity(state)) return;
+  // A fully autonomous clan treats marriage as a deliberate, annual household
+  // decision.  Letting every eligible fighter seek additional spouses every
+  // month created a reinforcing loop (martial rank -> larger households ->
+  // more births -> more martial recruits) that overwhelmed every other part
+  // of the simulation.  Manual and assisted play retain the wider marriage
+  // rules; the autonomous governor instead favours a stable, monogamous line.
+  const autonomousReview = !fullAutonomy(family) || state.clock.totalMonths % 12 === 0;
+  if (!autonomousReview) return;
+  if (fullAutonomy(family) && !populationEmergency(state) && livingPopulation(state) >= autonomousPopulationTarget(state) - 2) return;
+  const spouseLimit = (character: CharacterState) => fullAutonomy(family) ? 1 : marriageCapacity(character);
   const eligible = Object.values(state.characters).filter(character =>
-    isAdult(character, state.clock.totalMonths) && age(character, state.clock.totalMonths) >= 18 && age(character, state.clock.totalMonths) <= 35 && activeSpouses(state, character).length < marriageCapacity(character),
+    isAdult(character, state.clock.totalMonths) && age(character, state.clock.totalMonths) >= 18 && age(character, state.clock.totalMonths) <= 35 && activeSpouses(state, character).length < spouseLimit(character),
   );
+  let autonomousMarriages = 0;
   for (const character of eligible) {
+    if (fullAutonomy(family) && autonomousMarriages >= 1) break;
     if (livingPopulation(state) >= housingCapacity(state)) break;
     const existing = activeSpouses(state, character).length; const tier = martialTier(character); const candidateTier = Math.max(0, tier - 1);
     const extraMarriage = existing > 0;
@@ -194,7 +211,8 @@ function processMarriages(state: GameState, events: DomainEvent[]): void {
     if (family.food / Math.max(1, monthlyFoodDemand(state) + candidateDemand) < 12 || family.treasury < safeTreasury(state) + candidateDemand * 6 * FOOD_MARKET_PRICE) continue;
     const ceremonyBonus = family.ceremonyUntilMonth !== undefined && state.clock.totalMonths <= family.ceremonyUntilMonth ? 1.15 : 1;
     const recoveryMarriageBonus = fullAutonomy(family) && populationEmergency(state) ? 1.5 : 1;
-    if (!chance(state, .02 * recoveryMarriageBonus * marriageRateMultiplier(tier) * ceremonyBonus * [1, .3, .1, .03][Math.min(existing, 3)]!)) continue;
+    const reviewRate = fullAutonomy(family) ? .20 : .02;
+    if (!chance(state, reviewRate * recoveryMarriageBonus * marriageRateMultiplier(tier) * ceremonyBonus * [1, .3, .1, .03][Math.min(existing, 3)]!)) continue;
     const gender = character.identity.gender === "male" ? "female" : "male";
     if (character.identity.gender === "female" && extraMarriage && tier < candidateTier + 1) continue;
     const spouseId = `spouse-${state.clock.totalMonths}-${state.rng.cursor}`;
@@ -210,6 +228,7 @@ function processMarriages(state: GameState, events: DomainEvent[]): void {
     state.characters[spouse.id] = spouse;
     marry(state, character.id, spouse.id, true);
     events.push(event(state, "CHARACTER_MARRIED", { characterId: character.id, spouseId: spouse.id, spouseCount: existing + 1, requiresFamilySuite: extraMarriage, candidateRank: spouse.martialRank }));
+    autonomousMarriages += 1;
   }
 }
 function processDeaths(state: GameState, events: DomainEvent[]): void {
@@ -258,6 +277,16 @@ function processSuccession(state: GameState, events: DomainEvent[]): void {
 
 function livingPopulation(state: GameState): number { return Object.values(state.characters).filter(person => person.status === "alive").length; }
 function populationEmergency(state: GameState): boolean { return state.clock.totalMonths > 12 && livingPopulation(state) < 15; }
+/**
+ * Full Autonomy favours a resilient household over unchecked expansion.  The
+ * target grows only as the clan demonstrates it can sustain successive
+ * generations; players can still choose Assisted or Manual governance to
+ * pursue a larger dynasty deliberately.
+ */
+function autonomousPopulationTarget(state: GameState): number {
+  const twentyYearSteps = Math.floor(state.clock.totalMonths / 240);
+  return Math.min(45, 20 + twentyYearSteps * 5);
+}
 function martialTier(character: CharacterState): number { return Math.max(0, RANK_ORDER.indexOf(character.martialRank)); }
 function monthlyFoodDemand(state: GameState): number { return Object.values(state.characters).filter(person => person.status === "alive").reduce((sum, person) => sum + (2 ** martialTier(person)), 0); }
 function foodReserveTargetMonths(state: GameState): number {
@@ -492,7 +521,7 @@ function processResearch(state: GameState, events: DomainEvent[]): void {
     recordDecision(state, events, "steward", "Chuyển hướng nghiên cứu", `${preferred === focus ? "Phù hợp đường lối hiện tại" : `Nhánh ${preferred} đã hoàn thành`}; tiếp tục đầu tư nhánh ${focus}.`);
   }
   const track = family.research.tracks[focus]; if (track.level >= MAX_FAMILY_RESEARCH_LEVEL) return;
-  const surplus = Math.max(0, family.treasury - safeTreasury(state)); const rate = .03; const spend = round2(surplus * rate);
+  const surplus = Math.max(0, family.treasury - safeTreasury(state)); const rate = .02; const spend = round2(surplus * rate);
   if (spend < 1) return;
   const scholars = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member").sort((a, b) => b.attributes.intelligence - a.attributes.intelligence).slice(0, 3);
   const averageIntelligence = scholars.length ? scholars.reduce((sum, person) => sum + person.attributes.intelligence, 0) / scholars.length : 10;
@@ -787,10 +816,10 @@ function reviewAutonomousStrategy(state: GameState, events: DomainEvent[], force
         : `Kho ${storedFoodMonths.toFixed(1)} tháng, vốn dư ${round2(surplus)}; đủ sức theo đuổi trụ cột võ đạo.`;
   if (family.activeStrategy === strategy) return;
   const since = family.autonomousStrategySinceMonth ?? 0;
-  const commitment = state.clock.totalMonths < 720 ? 12 : 24;
+  const commitment = state.clock.totalMonths < 720 ? 36 : 60;
   const emergencySwitch = strategy === "survival" && storedFoodMonths < 10;
   if (!emergencySwitch && state.clock.totalMonths - since < commitment) return;
-  if (!emergencySwitch && scores[strategy] < scores[family.activeStrategy] + 15) return;
+  if (!emergencySwitch && scores[strategy] < scores[family.activeStrategy] + 20) return;
   family.activeStrategy = strategy;
   family.autonomousStrategySinceMonth = state.clock.totalMonths;
   events.push(event(state, "FAMILY_STRATEGY_CHANGED", { strategy, autonomous: true }));
@@ -981,20 +1010,50 @@ function createMartialRetainer(state: GameState, rank: MartialRank, contract: { 
 type AutonomousProjectCandidate = { projectId: FamilyProjectId; priority: number; reason: string };
 export type AutonomousProjectPlanItem = AutonomousProjectCandidate & FamilyProjectQuote & {
   canBuildAutonomously: boolean;
-  autonomyBlockCode?: FamilyProjectQuote["blockCode"] | "housing_policy_cap" | "reserve_protected";
+  autonomyBlockCode?: FamilyProjectQuote["blockCode"] | "housing_policy_cap" | "project_level_cap" | "reserve_protected";
 };
 export type AutonomousProjectPlan = { reserve: number; surplus: number; slots: number; candidates: AutonomousProjectPlanItem[] };
 function institutionTarget(population: number): number {
-  if (population >= 400) return 5;
-  if (population >= 250) return 4;
-  if (population >= 150) return 3;
-  if (population >= 75) return 2;
-  return population >= 30 ? 1 : 0;
+  if (population >= 120) return 5;
+  if (population >= 75) return 4;
+  if (population >= 45) return 3;
+  if (population >= 30) return 2;
+  return population >= 15 ? 1 : 0;
+}
+function economicProjectTarget(population: number): number {
+  if (population >= 120) return 5;
+  if (population >= 75) return 4;
+  if (population >= 45) return 3;
+  if (population >= 30) return 2;
+  return 1;
+}
+function trainingProjectTarget(population: number, peakTier: number): number {
+  if (population < 20 && peakTier < 1) return 0;
+  if (population >= 120) return 5;
+  if (population >= 75) return 4;
+  if (population >= 45) return 3;
+  if (population >= 30) return 2;
+  return 1;
+}
+function martialHallTarget(population: number, peakTier: number): number {
+  if (population < 20 || peakTier < 1) return 0;
+  if (population >= 75 && peakTier >= 3) return 3;
+  if (population >= 45 && peakTier >= 2) return 2;
+  return 1;
+}
+function autonomousProjectCap(state: GameState, projectId: FamilyProjectId): number {
+  const population = livingPopulation(state); const peakTier = highestLivingClanMartialTier(state);
+  if (projectId === "housing") return autonomousHousingCap(state);
+  if (projectId === "academy" || projectId === "clinic") return institutionTarget(population);
+  if (projectId === "training_ground") return trainingProjectTarget(population, peakTier);
+  if (projectId === "martial_hall") return martialHallTarget(population, peakTier);
+  return economicProjectTarget(population);
 }
 function autonomousProjectCandidates(state: GameState): AutonomousProjectCandidate[] {
   const family = state.families[FAMILY_ID]; const population = livingPopulation(state);
   const candidates = new Map<FamilyProjectId, AutonomousProjectCandidate>();
   const offer = (projectId: FamilyProjectId, priority: number, reason: string) => {
+    if (family.projects[projectId] >= autonomousProjectCap(state, projectId)) return;
     const prior = candidates.get(projectId);
     if (!prior || priority > prior.priority) candidates.set(projectId, { projectId, priority, reason });
   };
@@ -1018,8 +1077,8 @@ function autonomousProjectCandidates(state: GameState): AutonomousProjectCandida
   const reserve = safeTreasury(state); const surplus = Math.max(0, family.treasury - reserve);
   if (surplus >= Math.max(500, reserve)) {
     for (const projectId of ["farmland", "caravan", "academy", "training_ground", "martial_hall", "clinic"] as FamilyProjectId[]) {
-      const max = PROJECT_MAX_LEVEL[projectId]!;
-      if (family.projects[projectId] < max) offer(projectId, 600 + (max - family.projects[projectId]) * 3, "Gia tộc dư vốn; hoàn thiện cơ nghiệp còn tụt hậu.");
+      const cap = autonomousProjectCap(state, projectId);
+      if (family.projects[projectId] < cap) offer(projectId, 600 + (cap - family.projects[projectId]) * 3, "Gia tộc dư vốn; hoàn thiện cơ nghiệp phù hợp với quy mô hiện tại.");
     }
   }
   return [...candidates.values()].sort((a, b) => b.priority - a.priority || family.projects[a.projectId] - family.projects[b.projectId] || a.projectId.localeCompare(b.projectId));
@@ -1029,8 +1088,10 @@ export function autonomousProjectPlan(state: GameState): AutonomousProjectPlan {
   const slots = surplus >= Math.max(2_000, reserve * 3) ? 2 : 1;
   const candidates = autonomousProjectCandidates(state).map(candidate => {
     const quote = familyProjectQuote(state, candidate.projectId);
-    const autonomyBlockCode: AutonomousProjectPlanItem["autonomyBlockCode"] = candidate.projectId === "housing" && quote.currentLevel >= autonomousHousingCap(state) ? "housing_policy_cap"
-      : quote.blockCode ?? (family.treasury - quote.cost < reserve ? "reserve_protected" : undefined);
+    const cap = autonomousProjectCap(state, candidate.projectId);
+    const autonomyBlockCode: AutonomousProjectPlanItem["autonomyBlockCode"] = candidate.projectId === "housing" && quote.currentLevel >= cap ? "housing_policy_cap"
+      : quote.currentLevel >= cap ? "project_level_cap"
+        : quote.blockCode ?? (family.treasury - quote.cost < reserve ? "reserve_protected" : undefined);
     return { ...candidate, ...quote, canBuildAutonomously: !autonomyBlockCode, autonomyBlockCode };
   });
   return { reserve, surplus, slots, candidates };
@@ -1197,17 +1258,20 @@ function processFood(state: GameState, events: DomainEvent[]): void {
 function processAutomaticTrading(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   const reserveThreshold = annualFoodReserve(state);
+  const marketCapacity = Math.floor(24 + livingPopulation(state) + family.projects.caravan * 8 + family.reputation * .1 + family.branchEstates * 12);
   const traders = Object.values(state.characters).filter(person => person.status === "alive" && person.occupation === "trader" && !person.martialTrainingArtId && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
+  let remainingMarketCapacity = marketCapacity;
   for (const trader of traders) {
     const multiplier = (1 + attributeBonus(trader.attributes.intelligence)) * policyMultiplier(state, "prosperity") * projectMultiplier(state, "caravan") * (1 + stewardManagementBonus(state)) * (1 + expertiseLevel(state, "commerce") * .01);
-    const amount = family.food - reserveThreshold;
+    const amount = Math.min(family.food - reserveThreshold, remainingMarketCapacity);
     if (amount <= 0) continue;
     family.food -= amount;
+    remainingMarketCapacity -= amount;
     const revenue = Number((amount * FOOD_BASE_PRICE * multiplier).toFixed(2));
     family.treasury += revenue;
     grantContribution(state, trader, Math.floor(revenue));
     const expertiseXp = grantFamilyExpertise(state, events, "commerce", Math.min(10, 1 + Math.log2(Math.max(1, revenue / FOOD_BASE_PRICE))));
-    events.push(event(state, "FOOD_SOLD", { characterId: trader.id, amount, revenue, multiplier, automatic: true, expertiseId: "commerce", expertiseXp }));
+    events.push(event(state, "FOOD_SOLD", { characterId: trader.id, amount, revenue, multiplier, marketCapacity, automatic: true, expertiseId: "commerce", expertiseXp }));
   }
 }
 
@@ -1327,8 +1391,39 @@ function cultivationName(person: CharacterState): string {
   if (cultivation.realm === "foundation_establishment") return "Trúc Cơ";
   return `Luyện Khí tầng ${cultivation.layer}`;
 }
-function aptitudeMultiplier(aptitude: SpiritualAptitude): number {
-  return ({ none: 0, faint: .45, low: 1, medium: 1.35, high: 1.8 } as const)[aptitude];
+const APTITUDE_PROFILE: Record<SpiritualAptitude, { progress: number; risk: number; stability: number; field: number; qiRefiningCeiling: number; foundation: boolean }> = {
+  none: { progress: 0, risk: .12, stability: 0, field: 0, qiRefiningCeiling: 0, foundation: false },
+  faint: { progress: .45, risk: .08, stability: 1, field: .20, qiRefiningCeiling: 0, foundation: false },
+  low: { progress: 1, risk: .03, stability: 2, field: .25, qiRefiningCeiling: 4, foundation: false },
+  medium: { progress: 1.35, risk: -.02, stability: 2, field: .30, qiRefiningCeiling: 7, foundation: false },
+  high: { progress: 1.8, risk: -.05, stability: 3, field: .35, qiRefiningCeiling: 9, foundation: true },
+};
+function aptitudeMultiplier(aptitude: SpiritualAptitude): number { return APTITUDE_PROFILE[aptitude].progress; }
+function aptitudeRiskModifier(aptitude: SpiritualAptitude): number { return APTITUDE_PROFILE[aptitude].risk; }
+function aptitudeStabilityRecovery(aptitude: SpiritualAptitude): number { return APTITUDE_PROFILE[aptitude].stability; }
+function aptitudeFieldBonus(aptitude: SpiritualAptitude): number { return APTITUDE_PROFILE[aptitude].field; }
+function supportsCultivationTarget(person: CharacterState, target: { realm: CultivationRealm; layer: number }): boolean {
+  const profile = APTITUDE_PROFILE[person.spiritualAptitude];
+  if (target.realm === "qi_sensing") return person.spiritualAptitude !== "none";
+  if (target.realm === "qi_refining") return target.layer <= profile.qiRefiningCeiling;
+  if (target.realm === "foundation_establishment") return profile.foundation;
+  return false;
+}
+function initiationSpiritFoodCost(aptitude: SpiritualAptitude): number { return aptitude === "faint" ? 18 : aptitude === "low" ? 14 : aptitude === "high" ? 10 : 12; }
+function hasSectSponsorship(family: FamilyState): boolean { return family.immortalPath.contactKind !== "wandering_cultivator"; }
+function canWanderingGuideFaintInitiation(state: GameState): boolean {
+  const family = state.families[FAMILY_ID];
+  return family.immortalPath.contactKind === "wandering_cultivator" && !Object.values(state.characters).some(person => person.status === "alive" && person.cultivation);
+}
+function spiritFieldFavorRequirement(level: number): number { return [0, 0, 15, 30, 50, 70][level] ?? 100; }
+function spiritFieldFavorCost(level: number): number { return [0, 0, 5, 10, 15, 20][level] ?? 100; }
+function spiritFieldCultivationGate(state: GameState, level: number): boolean {
+  const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
+  if (level === 1) return cultivators.length > 0 || state.families[FAMILY_ID].immortalPath.favor >= 10;
+  if (level === 2) return cultivators.length > 0;
+  if (level === 3) return cultivators.some(person => cultivationPower(person) >= 1);
+  if (level === 4) return cultivators.some(person => person.cultivation?.realm === "qi_refining");
+  return cultivators.some(person => person.cultivation?.realm === "qi_refining" && person.cultivation.layer >= 4);
 }
 function spiritFoodDemand(person: CharacterState): number {
   const cultivation = person.cultivation;
@@ -1351,8 +1446,11 @@ function processImmortalRumors(state: GameState, events: DomainEvent[]): void {
       events.push(event(state, "IMMORTAL_INTEL_EXPIRED", { intelId: intel.id, title: intel.title }));
     }
   }
-  if (state.clock.totalMonths < 120 || family.immortalPath.unlocked) return;
-  if (family.immortalPath.lastRumorMonth !== undefined && state.clock.totalMonths - family.immortalPath.lastRumorMonth < IMMORTAL_RUMOR_COOLDOWN_MONTHS) return;
+  const hasCultivator = Object.values(state.characters).some(person => person.status === "alive" && person.cultivation);
+  const seekingSponsor = family.immortalPath.unlocked && !hasCultivator;
+  if (state.clock.totalMonths < 120 || (family.immortalPath.unlocked && !seekingSponsor)) return;
+  const rumorCooldown = seekingSponsor ? IMMORTAL_RUMOR_COOLDOWN_MONTHS * 2 : IMMORTAL_RUMOR_COOLDOWN_MONTHS;
+  if (family.immortalPath.lastRumorMonth !== undefined && state.clock.totalMonths - family.immortalPath.lastRumorMonth < rumorCooldown) return;
   const living = Object.values(state.characters).filter(person => person.status === "alive");
   const hasTrader = living.some(person => person.occupation === "trader");
   const hasScholar = living.some(person => person.occupation === "scholar") || family.projects.academy >= 1;
@@ -1409,9 +1507,9 @@ function assignAutonomousCultivationDuties(state: GameState, events: DomainEvent
   const confirmedCandidates = Object.values(state.characters).filter(person => person.status === "alive" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high"));
   const demand = cultivators.reduce((sum, person) => sum + spiritFoodDemand(person), 0);
   const currentFocus = family.autonomousCultivationFocusId ? state.characters[family.autonomousCultivationFocusId] : undefined;
-  const focus = currentFocus?.status === "alive" && currentFocus.cultivation && cultivationBreakthroughTarget(currentFocus)
+  const focus = currentFocus?.status === "alive" && currentFocus.cultivation && cultivationBreakthroughTarget(currentFocus) && supportsCultivationTarget(currentFocus, cultivationBreakthroughTarget(currentFocus)!)
     ? currentFocus
-    : [...cultivators].filter(person => cultivationBreakthroughTarget(person)).sort((a, b) => cultivationPower(b) - cultivationPower(a) || aptitudeMultiplier(b.spiritualAptitude) - aptitudeMultiplier(a.spiritualAptitude))[0];
+    : [...cultivators].filter(person => { const target = cultivationBreakthroughTarget(person); return Boolean(target && supportsCultivationTarget(person, target)); }).sort((a, b) => cultivationPower(b) - cultivationPower(a) || aptitudeMultiplier(b.spiritualAptitude) - aptitudeMultiplier(a.spiritualAptitude))[0];
   if (focus) family.autonomousCultivationFocusId = focus.id; else delete family.autonomousCultivationFocusId;
   const focusTarget = focus ? cultivationBreakthroughTarget(focus) : undefined;
   const breakthroughCost = focusTarget?.cost ?? 0;
@@ -1483,8 +1581,13 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   const fieldLevel = family.immortalPath.spiritFieldLevel; const fieldCost = SPIRIT_FIELD_BASE_COST * (fieldLevel + 1); const fieldContribution = 100 * (fieldLevel + 1);
   const fieldProduction = fieldLevel * 2;
   const needsField = fieldLevel < 5 && ((cultivators.length === 0 && fieldLevel === 0) || (cultivators.length > 0 && (fieldLevel === 0 || fieldProduction < totalDemand * 1.25 || family.spiritFood < totalDemand * 12)));
-  if (needsField && family.treasury - fieldCost >= safeTreasury(state) && family.contributionTreasury >= fieldContribution) {
-    if (runAutonomousImmortalCommand(state, events, { type: "BUILD_SPIRIT_FIELD" }, "Mở rộng linh điền", `Sản lượng nền ${fieldProduction}/tháng chưa đủ cho nhu cầu ${totalDemand}/tháng; giữ nguyên quỹ sinh tồn.`, cultivators.map(person => person.id))) {
+  const nextFieldLevel = fieldLevel + 1;
+  const fieldReviewDue = fieldLevel === 0 || state.clock.totalMonths % 12 === 0;
+  const requiredFavor = spiritFieldFavorRequirement(nextFieldLevel);
+  const favorCost = spiritFieldFavorCost(nextFieldLevel);
+  const cultivationGate = spiritFieldCultivationGate(state, nextFieldLevel);
+  if (needsField && fieldReviewDue && cultivationGate && family.immortalPath.favor >= requiredFavor && family.treasury - fieldCost >= safeTreasury(state) && family.contributionTreasury >= fieldContribution) {
+    if (runAutonomousImmortalCommand(state, events, { type: "BUILD_SPIRIT_FIELD" }, "Mở rộng linh điền", `Đợt đầu tư năm nay cần Favor ${requiredFavor} (tiêu ${favorCost}) và nền tu vi phù hợp; sản lượng ${fieldProduction}/tháng chưa đủ cho nhu cầu ${totalDemand}/tháng.`, cultivators.map(person => person.id))) {
       family = state.families[FAMILY_ID];
       assignAutonomousCultivationDuties(state, events);
     }
@@ -1502,13 +1605,13 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
 
   family = state.families[FAMILY_ID];
   const currentCultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
-  const residentCount = currentCultivators.filter(person => person.cultivation!.affiliation === "clan").length;
-  const candidate = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high" || (person.spiritualAptitude === "faint" && family.immortalPath.favor >= 20)) && age(person, state.clock.totalMonths) >= 12)
+  const wanderingFaintOpening = canWanderingGuideFaintInitiation(state);
+  const candidate = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high" || (person.spiritualAptitude === "faint" && ((hasSectSponsorship(family) && family.immortalPath.favor >= 20) || wanderingFaintOpening))) && age(person, state.clock.totalMonths) >= 12)
     .sort((a, b) => (["none", "faint", "low", "medium", "high"].indexOf(b.spiritualAptitude) - ["none", "faint", "low", "medium", "high"].indexOf(a.spiritualAptitude)) || age(a, state.clock.totalMonths) - age(b, state.clock.totalMonths) || b.attributes.loyalty - a.attributes.loyalty)[0];
-  const cultivatorCap = 1 + family.immortalPath.spiritFieldLevel * 2 + Math.floor(family.immortalPath.favor / 30);
+  const cultivatorCap = 1 + family.immortalPath.spiritFieldLevel + Math.floor(family.immortalPath.favor / 50);
   if (candidate && family.immortalPath.visibility < 80 && currentCultivators.length < cultivatorCap) {
-    const affiliation: "clan" | "sect" = candidate.spiritualAptitude === "faint" || (residentCount === 0 && currentCultivators.length === 0 && family.immortalPath.favor >= 10) ? "sect" : "clan";
-    const initiationCost = candidate.spiritualAptitude === "faint" ? 18 : 12;
+    const affiliation: "clan" | "sect" = candidate.spiritualAptitude === "faint" && hasSectSponsorship(family) ? "sect" : "clan";
+    const initiationCost = initiationSpiritFoodCost(candidate.spiritualAptitude);
     const projectedDemand = affiliation === "sect" ? currentDemand : currentDemand + 2;
     const sustainableProduction = family.immortalPath.spiritFieldLevel * 2 + currentCultivators.filter(person => person.cultivation!.affiliation === "sect" && person.cultivation!.duty === "sect_service").length;
     const sustainable = affiliation === "sect" ? family.spiritFood >= initiationCost && sustainableProduction + 1 >= projectedDemand
@@ -1519,7 +1622,7 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   family = state.families[FAMILY_ID];
   const ready = Object.values(state.characters).filter(person => {
     const target = cultivationBreakthroughTarget(person); const cultivation = person.cultivation;
-    if (!target || !cultivation || person.status !== "alive" || cultivation.breakthrough || cultivation.daoInjuryMonths > 0 || cultivation.stability < 60 || cultivation.progress < target.progress) return false;
+    if (!target || !supportsCultivationTarget(person, target) || !cultivation || person.status !== "alive" || cultivation.breakthrough || cultivation.daoInjuryMonths > 0 || cultivation.stability < 60 || cultivation.progress < target.progress) return false;
     if (target.realm === "foundation_establishment" && family.immortalPath.spiritFieldLevel < 3 && !(cultivation.affiliation === "sect" && family.immortalPath.favor >= 40)) return false;
     return family.spiritFood >= target.cost;
   }).sort((a, b) => cultivationPower(b) - cultivationPower(a) || aptitudeMultiplier(b.spiritualAptitude) - aptitudeMultiplier(a.spiritualAptitude))[0];
@@ -1600,18 +1703,22 @@ function processCultivationMonth(state: GameState, events: DomainEvent[]): void 
   let worldlyServiceCapacity = Math.max(0, 20 + family.reputation + family.influence * 5 + family.projects.caravan * 20);
   if (path.spiritFieldLevel > 0) {
     const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
-    const keepers = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation?.duty === "spirit_farming" && person.cultivation.affiliation === "clan").length;
+    const keepers = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation?.duty === "spirit_farming" && person.cultivation.affiliation === "clan");
     const demand = cultivators.reduce((sum, person) => sum + spiritFoodDemand(person), 0);
-    const largestBreakthroughCost = Math.max(0, ...cultivators.map(person => cultivationBreakthroughTarget(person)?.cost ?? 0));
+    const largestBreakthroughCost = Math.max(0, ...cultivators.map(person => {
+      const target = cultivationBreakthroughTarget(person);
+      return target && supportsCultivationTarget(person, target) ? target.cost : 0;
+    }));
     // Production happens before this month's upkeep. Keep one extra gross
     // month in storage so the next autonomous review can still see its
     // protected one-month reserve after upkeep and duty support settle.
     const storageTarget = Math.max(36, demand * 24 + path.spiritFieldLevel * 24, largestBreakthroughCost + demand * 2);
-    const potential = path.spiritFieldLevel * (cultivators.length ? 2 : .5) * (1 + Math.min(keepers, 3) * .25);
+    const keeperBonus = Math.min(.9, keepers.reduce((sum, person) => sum + aptitudeFieldBonus(person.spiritualAptitude), 0));
+    const potential = path.spiritFieldLevel * (cultivators.length ? 2 : .5) * (1 + keeperBonus);
     const produced = round2(Math.max(0, Math.min(potential, storageTarget - family.spiritFood)));
     if (produced > 0) {
       family.spiritFood = round2(family.spiritFood + produced);
-      events.push(event(state, "SPIRIT_FOOD_PRODUCED", { amount: produced, fieldLevel: path.spiritFieldLevel, keepers, storageTarget }));
+      events.push(event(state, "SPIRIT_FOOD_PRODUCED", { amount: produced, fieldLevel: path.spiritFieldLevel, keepers: keepers.length, keeperBonus, storageTarget }));
     }
   }
   for (const person of Object.values(state.characters)) {
@@ -1621,11 +1728,11 @@ function processCultivationMonth(state: GameState, events: DomainEvent[]): void 
     const demand = spiritFoodDemand(person);
     // A sect-service ration is paid at the start of the month, so a disciple
     // can actually use it for upkeep instead of being marked short first.
-    const sectSpiritSupport = cultivation.duty === "sect_service" ? Math.max(1, Math.ceil((demand - 1) * .6)) : 0;
+    const sectSpiritSupport = cultivation.duty === "sect_service" ? Math.max(1, Math.ceil((demand - 1) * .4)) : 0;
     if (sectSpiritSupport > 0) family.spiritFood = round2(family.spiritFood + sectSpiritSupport);
     if (family.spiritFood >= demand) {
       family.spiritFood = round2(family.spiritFood - demand); cultivation.shortageMonths = 0;
-      cultivation.stability = Math.min(100, cultivation.stability + 2);
+      cultivation.stability = Math.min(100, cultivation.stability + aptitudeStabilityRecovery(person.spiritualAptitude));
     } else {
       cultivation.shortageMonths += 1; cultivation.stability = Math.max(0, cultivation.stability - 8); family.spiritFood = 0;
       if (cultivation.shortageMonths >= 3) cultivation.daoInjuryMonths = Math.max(cultivation.daoInjuryMonths, 3);
@@ -1633,19 +1740,19 @@ function processCultivationMonth(state: GameState, events: DomainEvent[]): void 
       continue;
     }
     if (cultivation.breakthrough || cultivation.daoInjuryMonths > 0) continue;
-    const affiliation = cultivation.affiliation === "sect" ? 1.35 : 1;
+    const affiliation = cultivation.affiliation === "sect" ? 1.15 : 1;
     const dutyMultiplier = cultivation.duty === "cultivate" ? 1 : cultivation.duty === "sect_service" ? .65 : cultivation.duty === "teach" ? .35 : .2;
     cultivation.progress = round2(cultivation.progress + aptitudeMultiplier(person.spiritualAptitude) * affiliation * dutyMultiplier);
     let dutyContribution = cultivation.duty === "cultivate" ? .2 : cultivation.duty === "conceal" ? 1 : cultivation.duty === "spirit_farming" ? 1 + cultivationPower(person) * .25 : .5;
     if (cultivation.duty === "sect_service") {
-      const stipend = round2(6 + cultivationPower(person) * 5);
+      const stipend = round2(2 + cultivationPower(person) * 2);
       dutyContribution = 1 + cultivationPower(person) * .5;
-      path.favor = round2(Math.min(100, path.favor + .5)); family.treasury = round2(family.treasury + stipend); path.visibility = Math.min(100, path.visibility + .2);
+      path.favor = round2(Math.min(100, path.favor + .15)); family.treasury = round2(family.treasury + stipend); path.visibility = Math.min(100, path.visibility + .2);
       if (chanceImmortal(state, .004 + cultivationPower(person) * .0005)) {
         cultivation.daoInjuryMonths = Math.max(cultivation.daoInjuryMonths, intImmortal(state, 1, 3)); cultivation.stability = Math.max(20, cultivation.stability - 8);
         events.push(event(state, "SECT_SERVICE_INJURY", { characterId: person.id, daoInjuryMonths: cultivation.daoInjuryMonths, stipend }));
       }
-      events.push(event(state, "CULTIVATION_SERVICE_REVENUE", { characterId: person.id, duty: cultivation.duty, revenue: stipend, spiritFood: sectSpiritSupport, favor: .5 }));
+      events.push(event(state, "CULTIVATION_SERVICE_REVENUE", { characterId: person.id, duty: cultivation.duty, revenue: stipend, spiritFood: sectSpiritSupport, favor: .15 }));
     } else if (cultivation.duty === "conceal") path.visibility = Math.max(0, path.visibility - 1);
     else if (cultivation.duty === "teach") {
       path.legacy = round2(path.legacy + .25);
@@ -1701,21 +1808,31 @@ export function compactAdvanceEvents(events: DomainEvent[]): void {
   events.length = 0;
   for (const item of compacted) events.push(item);
 }
-function needsAutonomyReplan(state: GameState, events: DomainEvent[]): boolean {
+function needsAutonomyReplan(state: GameState, events: DomainEvent[], monthEventStart: number): boolean {
   const family = state.families[FAMILY_ID];
   if (!autonomyEnabled(family)) return false;
   if (state.clock.totalMonths <= 3 || !family.stewardId || state.characters[family.stewardId]?.status !== "alive" || state.clock.totalMonths % 3 === 0 || foodMonths(state) < 6) return true;
-  return events.some(item => item.type === "CHARACTER_BORN" || item.type === "CHARACTER_DIED" || item.type === "CHARACTER_MARRIED" || item.type === "SERVANT_LEFT_UNPAID" || item.type === "SERVANT_JOINED_CLAN");
+  for (let index = monthEventStart; index < events.length; index += 1) {
+    const type = events[index]!.type;
+    if (type === "CHARACTER_BORN" || type === "CHARACTER_DIED" || type === "CHARACTER_MARRIED" || type === "SERVANT_LEFT_UNPAID" || type === "SERVANT_JOINED_CLAN") return true;
+  }
+  return false;
 }
 
 function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
+  const monthEventStart = events.length;
   state.clock.totalMonths += 1; state.clock.month = ((state.clock.totalMonths % 12) + 1); state.clock.year = YEAR_ZERO + Math.floor(state.clock.totalMonths / 12);
+  // Derived effects are cached by object identity.  A command boundary creates
+  // a new state object, while a long advance does not, so clear them once per
+  // month to keep long and chunked advances mechanically identical.
+  invalidateFamilyEffects(state);
   events.push(event(state, "MONTH_ADVANCED", { year: state.clock.year, month: state.clock.month }));
   processMarriages(state, events); processBirths(state, events); processDeaths(state, events); processSuccession(state, events); processMartialBloodlineUpbringing(state); processComingOfAge(state, events); processLeadershipBenefits(state, events); processServantCitizenship(state, events); processServantWages(state, events);
-  if (needsAutonomyReplan(state, events)) { syncStewards(state, events); reviewAutonomousStrategy(state, events, true); processStewardAssignments(state, events); processFullAutonomyDecisions(state, events); }
+  if (needsAutonomyReplan(state, events, monthEventStart)) { syncStewards(state, events); reviewAutonomousStrategy(state, events, true); processStewardAssignments(state, events); processFullAutonomyDecisions(state, events); }
   investMartialTreasury(state, events); processSpecialistProfessions(state, events); processResearch(state, events);
   processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
   processImmortalRumors(state, events); processAutonomousImmortalPath(state, events); processCultivationMonth(state, events);
+  invalidateFamilyEffects(state);
   if (events.length >= 5000) compactAdvanceEvents(events);
   state.meta.updatedAt = new Date(state.clock.totalMonths * 30 * 86400000).toISOString();
 }
@@ -2087,15 +2204,34 @@ function contactImmortalOpportunity(input: GameState, intelId: IntelId, represen
     nextFamily.reputation = Math.max(0, round2(nextFamily.reputation - 2)); nextFamily.immortalPath.visibility = Math.min(100, nextFamily.immortalPath.visibility + 4);
     return succeed(state, [event(state, "IMMORTAL_CONTACT_FAILED", { intelId, representativeId, approach, chance: chanceValue })]);
   }
-  const path = nextFamily.immortalPath; path.unlocked = true; path.aptitudeTestingUnlocked = true; path.initiationMethodUnlocked = true;
-  path.contactKind = nextIntel.truth === "sect_envoy" ? "sect_envoy" : nextIntel.truth === "wandering_cultivator" ? "wandering_cultivator" : "ancient_legacy";
-  path.contactName = path.contactKind === "sect_envoy" ? "Thanh Vân môn ngoại sứ" : path.contactKind === "wandering_cultivator" ? "Thanh Huyền đạo nhân" : "Thanh Vân cổ truyền";
-  path.favor = Math.min(100, path.favor + (approach === "service" ? 25 : 20)); path.visibility = Math.min(100, path.visibility + 8); path.legacy += 5;
-  nextFamily.spiritFood = round2(nextFamily.spiritFood + (nextIntel.truth === "spirit_herb" ? 36 : 24));
-  nextFamily.reputation = round2(nextFamily.reputation + 8); nextFamily.prestige = round2(nextFamily.prestige + 10);
+  const path = nextFamily.immortalPath;
   nextIntel.status = "resolved"; grantContribution(state, nextRepresentative, 30);
-  history(state, "major_event", "Phạm gia kết được tiên duyên", `${nameOf(nextRepresentative)} đại diện gia tộc kết duyên với ${path.contactName}, nhận phép thử linh căn và pháp môn khai linh.`, [representativeId], 5);
-  return succeed(state, [event(state, "IMMORTAL_PATH_UNLOCKED", { intelId, representativeId, approach, contactName: path.contactName, spiritFood: nextFamily.spiritFood, favor: path.favor })]);
+  if (nextIntel.truth === "spirit_herb") {
+    nextFamily.spiritFood = round2(nextFamily.spiritFood + 36); nextFamily.reputation = round2(nextFamily.reputation + 3); path.visibility = Math.min(100, path.visibility + 2);
+    history(state, "major_event", "Phạm gia thu được linh dược", `${nameOf(nextRepresentative)} đổi được một phần linh dược, nhưng chưa có pháp môn nhập đạo.`, [representativeId], 4);
+    return succeed(state, [event(state, "IMMORTAL_SPIRIT_HERB_ACQUIRED", { intelId, representativeId, approach, spiritFood: 36 })]);
+  }
+  if (nextIntel.truth === "ancient_trace") {
+    path.aptitudeTestingUnlocked = true;
+    if (!path.unlocked) { path.contactKind = "ancient_legacy"; path.contactName = "Thanh Vân cổ truyền"; }
+    path.legacy += 10; path.visibility = Math.min(100, path.visibility + 3);
+    nextFamily.spiritFood = round2(nextFamily.spiritFood + 8); nextFamily.reputation = round2(nextFamily.reputation + 4); nextFamily.prestige = round2(nextFamily.prestige + 5);
+    history(state, "major_event", "Phạm gia giải được cổ tích", `${nameOf(nextRepresentative)} thu được phép thử linh căn và manh mối cổ truyền, nhưng chưa đủ để tự khai linh.`, [representativeId], 4);
+    return succeed(state, [event(state, "IMMORTAL_ANCIENT_TRACE_ACQUIRED", { intelId, representativeId, approach, contactName: path.contactName, spiritFood: 8, legacy: 10 })]);
+  }
+  path.unlocked = true; path.aptitudeTestingUnlocked = true; path.initiationMethodUnlocked = true;
+  const offeredKind = nextIntel.truth === "sect_envoy" ? "sect_envoy" : "wandering_cultivator";
+  const retainSectSponsorship = path.contactKind === "sect_envoy" && offeredKind === "wandering_cultivator";
+  if (!retainSectSponsorship) {
+    path.contactKind = offeredKind;
+    path.contactName = offeredKind === "sect_envoy" ? "Thanh Vân môn ngoại sứ" : "Thanh Huyền đạo nhân";
+  }
+  const favorGain = offeredKind === "sect_envoy" ? (approach === "service" ? 25 : 20) : 10;
+  const spiritFoodGain = offeredKind === "sect_envoy" ? 24 : 18;
+  path.favor = Math.min(100, path.favor + favorGain); path.visibility = Math.min(100, path.visibility + (offeredKind === "sect_envoy" ? 8 : 5)); path.legacy += offeredKind === "sect_envoy" ? 5 : 8;
+  nextFamily.spiritFood = round2(nextFamily.spiritFood + spiritFoodGain); nextFamily.reputation = round2(nextFamily.reputation + 8); nextFamily.prestige = round2(nextFamily.prestige + 10);
+  history(state, "major_event", "Phạm gia kết được tiên duyên", `${nameOf(nextRepresentative)} đại diện gia tộc kết duyên với ${path.contactName}, nhận phép thử linh căn và ${path.contactKind === "sect_envoy" ? "sự bảo chứng của tông môn" : "một pháp môn tại gia"}.`, [representativeId], 5);
+  return succeed(state, [event(state, "IMMORTAL_PATH_UNLOCKED", { intelId, representativeId, approach, contactName: path.contactName, contactKind: path.contactKind, spiritFood: spiritFoodGain, favor: favorGain })]);
 }
 
 function testSpiritualAptitude(input: GameState, id: CharacterId): CommandResult {
@@ -2116,11 +2252,11 @@ export type CultivationInitiationQuote = {
   teachingCapacity: number;
   residentStudents: number;
   canStart: boolean;
-  blockCode?: "path_locked" | "invalid_character" | "aptitude_unconfirmed" | "already_cultivating" | "faint_requires_sect" | "insufficient_spirit_food" | "insufficient_favor" | "teacher_required";
+  blockCode?: "path_locked" | "invalid_character" | "aptitude_unconfirmed" | "already_cultivating" | "faint_requires_sponsor" | "sect_sponsorship_required" | "insufficient_spirit_food" | "insufficient_favor" | "teacher_required";
 };
 export function cultivationInitiationQuote(input: GameState, id: CharacterId, affiliation: "clan" | "sect"): CultivationInitiationQuote {
   const person = input.characters[id]; const family = input.families[FAMILY_ID];
-  const spiritFoodCost = person?.spiritualAptitude === "faint" ? 18 : 12;
+  const spiritFoodCost = initiationSpiritFoodCost(person?.spiritualAptitude ?? "none");
   const favorCost = affiliation === "sect" ? person?.spiritualAptitude === "faint" ? 20 : 10 : 0;
   const residentTeachers = Object.values(input.characters).filter(candidate => candidate.status === "alive" && candidate.cultivation?.duty === "teach" && candidate.cultivation.affiliation === "clan");
   const residentCultivators = Object.values(input.characters).filter(candidate => candidate.status === "alive" && candidate.cultivation?.affiliation === "clan");
@@ -2131,7 +2267,8 @@ export function cultivationInitiationQuote(input: GameState, id: CharacterId, af
   else if (!person || person.status !== "alive" || age(person, input.clock.totalMonths) < 12) blockCode = "invalid_character";
   else if (person.cultivation) blockCode = "already_cultivating";
   else if (!person.spiritualAptitudeRevealed || person.spiritualAptitude === "none") blockCode = "aptitude_unconfirmed";
-  else if (person.spiritualAptitude === "faint" && affiliation !== "sect") blockCode = "faint_requires_sect";
+  else if (person.spiritualAptitude === "faint" && affiliation !== "sect" && !canWanderingGuideFaintInitiation(input)) blockCode = "faint_requires_sponsor";
+  else if (affiliation === "sect" && !hasSectSponsorship(family)) blockCode = "sect_sponsorship_required";
   else if (family.spiritFood < spiritFoodCost) blockCode = "insufficient_spirit_food";
   else if (affiliation === "sect" && family.immortalPath.favor < favorCost) blockCode = "insufficient_favor";
   else if (affiliation === "clan" && residentCultivators.length > 0 && (teachingCapacity === 0 || residentStudents >= teachingCapacity)) blockCode = "teacher_required";
@@ -2144,8 +2281,9 @@ function startCultivation(input: GameState, id: CharacterId, affiliation: "clan"
   if (!person || person.status !== "alive" || age(person, input.clock.totalMonths) < 12) return fail(input, "INVALID_CHARACTER", "Cultivation initiation requires a living character aged at least twelve.");
   if (!person.spiritualAptitudeRevealed || person.spiritualAptitude === "none") return fail(input, "NO_CULTIVATION_APTITUDE", "The character has no confirmed aptitude for cultivation.");
   if (person.cultivation) return fail(input, "ALREADY_CULTIVATING", "This character has already entered the immortal path.");
-  if (person.spiritualAptitude === "faint" && affiliation !== "sect") return fail(input, "FAINT_APTITUDE_REQUIRES_SECT", "A faint aptitude can only be forced open with sect support.");
-  const initiationCost = person.spiritualAptitude === "faint" ? 18 : 12;
+  if (person.spiritualAptitude === "faint" && affiliation !== "sect" && !canWanderingGuideFaintInitiation(input)) return fail(input, "FAINT_APTITUDE_REQUIRES_SPONSOR", "A faint aptitude requires sect support or a wandering cultivator's first guidance.");
+  if (affiliation === "sect" && !hasSectSponsorship(family)) return fail(input, "SECT_SPONSORSHIP_REQUIRED", "This immortal connection cannot sponsor a sect disciple.");
+  const initiationCost = initiationSpiritFoodCost(person.spiritualAptitude);
   const favorCost = person.spiritualAptitude === "faint" ? 20 : 10;
   if (family.spiritFood < initiationCost) return fail(input, "INSUFFICIENT_SPIRIT_FOOD", `Initiation costs ${initiationCost} spirit food.`);
   if (affiliation === "sect" && family.immortalPath.favor < favorCost) return fail(input, "INSUFFICIENT_FAVOR", `Sect initiation requires ${favorCost} immortal favor.`);
@@ -2176,20 +2314,21 @@ function setCultivationDuty(input: GameState, id: CharacterId, duty: Cultivation
 
 function cultivationBreakthroughTarget(person: CharacterState): { realm: CultivationRealm; layer: number; progress: number; cost: number; days: number; risk: number } | undefined {
   const cultivation = person.cultivation; if (!cultivation) return undefined;
-  if (cultivation.realm === "awakening") return { realm: "qi_sensing", layer: 0, progress: 8, cost: 6, days: 90, risk: .04 };
-  if (cultivation.realm === "qi_sensing") return { realm: "qi_refining", layer: 1, progress: 16, cost: 12, days: 120, risk: .08 };
+  const risk = (base: number) => Math.max(.01, Math.min(.5, base + aptitudeRiskModifier(person.spiritualAptitude)));
+  if (cultivation.realm === "awakening") return { realm: "qi_sensing", layer: 0, progress: 8, cost: 6, days: 90, risk: risk(.04) };
+  if (cultivation.realm === "qi_sensing") return { realm: "qi_refining", layer: 1, progress: 16, cost: 12, days: 120, risk: risk(.08) };
   if (cultivation.realm === "qi_refining" && cultivation.layer < 9) {
     const nextLayer = cultivation.layer + 1;
-    return { realm: "qi_refining", layer: nextLayer, progress: 18 + cultivation.layer * 8, cost: 8 + nextLayer * 4, days: 60 + nextLayer * 20, risk: .05 + nextLayer * .02 };
+    return { realm: "qi_refining", layer: nextLayer, progress: 18 + cultivation.layer * 8, cost: 8 + nextLayer * 4, days: 60 + nextLayer * 20, risk: risk(.05 + nextLayer * .02) };
   }
-  if (cultivation.realm === "qi_refining" && cultivation.layer === 9) return { realm: "foundation_establishment", layer: 0, progress: 120, cost: 300, days: 1080, risk: .30 };
+  if (cultivation.realm === "qi_refining" && cultivation.layer === 9) return { realm: "foundation_establishment", layer: 0, progress: 120, cost: 300, days: 1080, risk: risk(.30) };
   return undefined;
 }
 export type CultivationBreakthroughQuote = {
   characterId: CharacterId;
   target?: { realm: CultivationRealm; layer: number; progress: number; cost: number; days: number; risk: number };
   canStart: boolean;
-  blockCode?: "not_cultivator" | "max_realm" | "already_breaking_through" | "dao_injury" | "unstable" | "progress_required" | "foundation_support_required" | "insufficient_spirit_food";
+  blockCode?: "not_cultivator" | "max_realm" | "aptitude_ceiling" | "already_breaking_through" | "dao_injury" | "unstable" | "progress_required" | "foundation_support_required" | "insufficient_spirit_food";
 };
 export function cultivationBreakthroughQuote(input: GameState, id: CharacterId): CultivationBreakthroughQuote {
   const person = input.characters[id]; const family = input.families[FAMILY_ID];
@@ -2197,6 +2336,7 @@ export function cultivationBreakthroughQuote(input: GameState, id: CharacterId):
   let blockCode: CultivationBreakthroughQuote["blockCode"];
   if (!person || person.status !== "alive" || !person.cultivation) blockCode = "not_cultivator";
   else if (!target) blockCode = "max_realm";
+  else if (!supportsCultivationTarget(person, target)) blockCode = "aptitude_ceiling";
   else if (person.cultivation.breakthrough) blockCode = "already_breaking_through";
   else if (person.cultivation.daoInjuryMonths > 0) blockCode = "dao_injury";
   else if (person.cultivation.stability < 50) blockCode = "unstable";
@@ -2211,6 +2351,7 @@ function startCultivationBreakthrough(input: GameState, id: CharacterId): Comman
   if (!person || person.status !== "alive" || !person.cultivation) return fail(input, "NOT_A_CULTIVATOR", "Breakthrough requires a living cultivator.");
   const target = cultivationBreakthroughTarget(person);
   if (!target) return fail(input, "NO_CULTIVATION_BREAKTHROUGH", "No further cultivation breakthrough is available in this version.");
+  if (!supportsCultivationTarget(person, target)) return fail(input, "CULTIVATION_APTITUDE_CEILING", "This spiritual aptitude cannot support the next cultivation realm.");
   if (person.cultivation.breakthrough || person.cultivation.daoInjuryMonths > 0 || person.cultivation.stability < 50) return fail(input, "CULTIVATOR_UNSTABLE", "The cultivator must be healthy and stable before breakthrough.");
   if (person.cultivation.progress < target.progress) return fail(input, "CULTIVATION_PROGRESS_REQUIRED", `Breakthrough requires ${target.progress} cultivation progress.`);
   if (target.realm === "foundation_establishment" && family.immortalPath.spiritFieldLevel < 3 && !(person.cultivation.affiliation === "sect" && family.immortalPath.favor >= 40)) return fail(input, "FOUNDATION_SUPPORT_REQUIRED", "Trúc Cơ requires spirit field level 3, or a sect disciple with at least 40 favor.");
@@ -2225,13 +2366,15 @@ function buildSpiritField(input: GameState): CommandResult {
   const family = input.families[FAMILY_ID]; const level = family.immortalPath.spiritFieldLevel;
   if (!family.immortalPath.unlocked) return fail(input, "IMMORTAL_PATH_LOCKED", "The family must first establish an immortal connection.");
   if (level >= 5) return fail(input, "SPIRIT_FIELD_MAX", "The spirit field is already level five.");
-  if (!Object.values(input.characters).some(person => person.status === "alive" && person.cultivation) && family.immortalPath.favor < 10) return fail(input, "CULTIVATOR_REQUIRED", "A living cultivator or an immortal contact with 10 favor is required to establish a spirit field.");
-  const cost = SPIRIT_FIELD_BASE_COST * (level + 1); const contributionCost = 100 * (level + 1);
+  const nextLevel = level + 1; const requiredFavor = spiritFieldFavorRequirement(nextLevel); const favorCost = spiritFieldFavorCost(nextLevel);
+  if (!spiritFieldCultivationGate(input, nextLevel)) return fail(input, "SPIRIT_FIELD_CULTIVATION_REQUIRED", `Spirit field level ${nextLevel} requires a cultivator at the matching realm.`);
+  if (family.immortalPath.favor < requiredFavor) return fail(input, "INSUFFICIENT_SPIRIT_FIELD_FAVOR", `Spirit field level ${nextLevel} requires ${requiredFavor} favor.`);
+  const cost = SPIRIT_FIELD_BASE_COST * nextLevel; const contributionCost = 100 * nextLevel;
   if (family.treasury < cost) return fail(input, "INSUFFICIENT_FUNDS", `Spirit field level ${level + 1} costs ${cost} money.`);
   if (family.contributionTreasury < contributionCost) return fail(input, "INSUFFICIENT_CONTRIBUTION", `Spirit field level ${level + 1} costs ${contributionCost} family contribution.`);
   const state = clone(input); const nextFamily = state.families[FAMILY_ID];
-  nextFamily.treasury = round2(nextFamily.treasury - cost); nextFamily.contributionTreasury = round2(nextFamily.contributionTreasury - contributionCost); nextFamily.immortalPath.spiritFieldLevel += 1; nextFamily.immortalPath.visibility = Math.min(100, nextFamily.immortalPath.visibility + 5);
-  return succeed(state, [event(state, "SPIRIT_FIELD_BUILT", { level: nextFamily.immortalPath.spiritFieldLevel, cost, contributionCost })]);
+  nextFamily.treasury = round2(nextFamily.treasury - cost); nextFamily.contributionTreasury = round2(nextFamily.contributionTreasury - contributionCost); nextFamily.immortalPath.favor = round2(nextFamily.immortalPath.favor - favorCost); nextFamily.immortalPath.spiritFieldLevel += 1; nextFamily.immortalPath.visibility = Math.min(100, nextFamily.immortalPath.visibility + 5);
+  return succeed(state, [event(state, "SPIRIT_FIELD_BUILT", { level: nextFamily.immortalPath.spiritFieldLevel, cost, contributionCost, requiredFavor, favorCost })]);
 }
 
 function fail(state: GameState, code: string, message: string): CommandResult { return { success: false, state, emittedEvents: [], reports: [], errors: [{ code, message }] }; }
@@ -2267,7 +2410,7 @@ function setGovernanceMode(input: GameState, mode: GovernanceMode): CommandResul
   if (mode === "full_autonomy") {
     // Entering Full Autonomy is a fresh mandate: let the leader choose once
     // immediately, then start the normal commitment window from that choice.
-    family.autonomousStrategySinceMonth = state.clock.totalMonths - 24;
+    family.autonomousStrategySinceMonth = state.clock.totalMonths - 36;
     if (!family.research.active) family.research.selectionSource = "autonomous";
   }
   const emittedEvents: DomainEvent[] = [event(state, "GOVERNANCE_MODE_CHANGED", { mode }), event(state, "STEWARD_AUTOMATION_CHANGED", { enabled: mode !== "manual" })];

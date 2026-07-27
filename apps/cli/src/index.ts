@@ -240,7 +240,7 @@ Lệnh:
   contact-immortal <tin> <đại-diện> <cách>
                                           Tiếp xúc cơ hội đã xác thực; cách: respectful|gift|service
   test-root <id>                          Dùng 1 linh thực kiểm tra tư chất
-  cultivate <id> <clan|sect>             Dùng 12 linh thực để bắt đầu khai linh
+  cultivate <id> <clan|sect>             Dùng 10–18 linh thực tùy linh căn để bắt đầu khai linh
   cultivation-duty <id> <nhiệm-vụ>       cultivate|guard|teach|spirit_farming|sect_service|conceal
   cultivation-breakthrough <id>           Bắt đầu phá cảnh tiên đạo khi đủ tiến độ
   build-spirit-field                      Xây/nâng linh điền (tối đa cấp 5)

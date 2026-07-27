@@ -121,7 +121,7 @@ export function selectAutonomyAssessment(state: GameState) {
   const officials = new Set([family.leaderId, family.coLeaderId, family.stewardId, family.coStewardId, family.autonomousMartialFocusId]);
   const idleAdults = living.filter(person => !person.cultivation && !person.occupation && !officials.has(person.id) && !person.bodyTraining && !person.martialTrainingArtId && ageOf(person, state.clock.totalMonths) >= 16);
   const strategyAgeMonths = Math.max(0, state.clock.totalMonths - (family.autonomousStrategySinceMonth ?? state.clock.totalMonths));
-  const commitmentMonths = state.clock.totalMonths < 720 ? 12 : 24;
+  const commitmentMonths = state.clock.totalMonths < 720 ? 36 : 60;
   return {
     strategyAgeMonths, commitmentMonths,
     strategyLockedMonths: Math.max(0, commitmentMonths - strategyAgeMonths),
@@ -167,6 +167,7 @@ const PROJECT_BLOCK_NAMES = {
   insufficient_funds: "Ngân quỹ chưa đủ.",
   insufficient_contribution: "Công đức gia tộc chưa đủ.",
   housing_policy_cap: "Nhà ở đã chạm trần thận trọng của Toàn quyền.",
+  project_level_cap: "Quy mô dân số hoặc võ lực hiện tại chưa cần nâng công trình này thêm.",
   reserve_protected: "Xây lúc này sẽ xâm phạm quỹ an toàn.",
 } as const;
 function projectEffect(state: GameState, id: FamilyProjectId, level: number): string {
@@ -203,9 +204,10 @@ const INITIATION_BLOCK_NAMES = {
   invalid_character: "Cần tộc nhân còn sống, từ 12 tuổi.",
   aptitude_unconfirmed: "Chưa xác nhận linh căn phù hợp.",
   already_cultivating: "Người này đã nhập đạo.",
-  faint_requires_sect: "Linh căn Mỏng bắt buộc nhờ tông môn cưỡng khai.",
+  faint_requires_sponsor: "Linh căn Mỏng cần tông môn, hoặc lần chỉ dẫn đầu tiên của một tán tu.",
   insufficient_spirit_food: "Không đủ linh thực khai linh.",
   insufficient_favor: "Không đủ favor của tông môn.",
+  sect_sponsorship_required: "Cơ duyên hiện tại không bảo chứng cho đệ tử tông môn.",
   teacher_required: "Tu tại gia đang thiếu suất Truyền pháp.",
 } as const;
 const BREAKTHROUGH_BLOCK_NAMES = {
@@ -215,6 +217,7 @@ const BREAKTHROUGH_BLOCK_NAMES = {
   dao_injury: "Còn đạo thương, chưa thể phá cảnh.",
   unstable: "Ổn định phải đạt ít nhất 50%.",
   progress_required: "Chưa đủ tiến độ tu luyện.",
+  aptitude_ceiling: "Linh căn hiện tại không chống nổi cảnh giới kế tiếp.",
   foundation_support_required: "Trúc Cơ cần Linh điền cấp 3 hoặc hỗ trợ tông môn đủ mạnh.",
   insufficient_spirit_food: "Không đủ linh thực phá cảnh.",
 } as const;
@@ -240,9 +243,10 @@ export function selectBreakthrough(state: GameState, id: CharacterId) {
 export function selectImmortalJourney(state: GameState) {
   const family = state.families[state.playerFamilyId]; const intels = Object.values(state.immortalIntels);
   const hasIntel = intels.length > 0; const hasVerified = intels.some(intel => intel.status === "verified");
+  const hasResolvedContact = Boolean(family.immortalPath.contactKind) || intels.some(intel => intel.status === "resolved");
   const hasTested = Object.values(state.characters).some(person => person.spiritualAptitudeRevealed);
   const hasCultivator = Object.values(state.characters).some(person => person.status === "alive" && person.cultivation);
-  const completion = [hasIntel || family.immortalPath.unlocked, hasVerified || family.immortalPath.unlocked, family.immortalPath.unlocked, hasTested, hasCultivator];
+  const completion = [hasIntel || family.immortalPath.unlocked, hasVerified || hasResolvedContact || family.immortalPath.unlocked, hasResolvedContact || family.immortalPath.unlocked, hasTested, hasCultivator];
   const labels = ["Tìm tiên tung", "Xác thực manh mối", "Kết tiên duyên", "Thử linh căn", "Khai linh nhập đạo"];
   const currentIndex = completion.findIndex(done => !done);
   const steps = labels.map((label, index) => ({ label, status: completion[index] ? "complete" as const : index === currentIndex ? "current" as const : "pending" as const }));
@@ -250,10 +254,12 @@ export function selectImmortalJourney(state: GameState) {
     ? !hasTested ? "Dùng linh thực thử linh căn cho tộc nhân từ 12 tuổi."
       : !hasCultivator ? "Chọn người có linh căn để khai linh tại gia hoặc vào tông môn."
         : "Duy trì linh thực, phân nhiệm vụ, tích tiến độ và phá cảnh."
+    : family.immortalPath.contactKind === "ancient_legacy" ? "Cổ tích mới cho phép thử linh căn; tiếp tục tìm tán tu hoặc sứ giả để có pháp môn khai linh."
+      : hasResolvedContact ? "Cơ duyên vừa qua chưa trao pháp môn khai linh; tiếp tục lần theo manh mối khác."
     : !hasIntel ? "Advance thời gian và phát triển thương nghiệp, học thuật hoặc giang hồ để xuất hiện tin tiên."
       : !hasVerified ? "Chọn người điều tra manh mối cho tới khi được xác thực."
         : "Chọn đại diện và cách tiếp xúc cơ hội đã xác thực.";
-  return { steps, nextAction, currentIndex, hasIntel, hasVerified, hasTested, hasCultivator };
+  return { steps, nextAction, currentIndex, hasIntel, hasVerified, hasResolvedContact, hasTested, hasCultivator };
 }
 
 export function selectOccupationCounts(state: GameState) {

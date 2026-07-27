@@ -44,6 +44,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .mode-chip b { color: var(--gold); font-size: 12px; }.mode-chip span { color: var(--muted); font-size: 11px; }
 .save-button { border: 1px solid var(--line); color: var(--muted); background: transparent; border-radius: 3px; padding: 8px; text-align: left; }
 .save-button:hover { border-color: var(--gold-soft); color: var(--ink); }
+.language-select { gap: 4px; margin: 0; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+.language-select select { padding: 7px 8px; font-size: 11px; letter-spacing: normal; text-transform: none; }
 
 main { grid-column: 2; min-width: 0; }
 .topbar { height: 88px; position: sticky; top: 0; z-index: 15; background: rgba(17,16,13,.94); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 28px; gap: 28px; }

@@ -1,7 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   BarChart3, BookOpenText, Building2, ChevronLeft, ChevronRight, CircleDollarSign, Clock3,
-  Dna, Ellipsis, Home, MapPinned, Menu, Mountain, Settings, Shield, Sparkles, Trees, Users, X,
+  Dna, Ellipsis, Footprints, Home, MapPinned, Menu, Mountain, Settings, Shield, Sparkles, Trees, Users, X,
 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -19,6 +19,7 @@ const navigation = [
   { label: "Võ đạo", to: "/paths/martial", icon: Shield, group: "Đạo lộ" },
   { label: "Tiên đạo", to: "/paths/immortal", icon: Sparkles, group: "Đạo lộ" },
   { label: "Thiên hạ", to: "/world/map", icon: MapPinned, group: "Thế giới" },
+  { label: "Nhân sinh", to: "/life", icon: Footprints, group: "Thế giới" },
   { label: "Biên niên", to: "/chronicle/timeline", icon: BookOpenText, group: "Biên niên" },
   { label: "Phân tích", to: "/chronicle/analytics", icon: BarChart3, group: "Biên niên" },
 ] as const;
@@ -71,7 +72,7 @@ function TopStatus() {
     { label: "Linh thực", value: format(family.spiritFood), hint: "Tài nguyên để thử căn, tu luyện và phá cảnh.", spirit: true },
   ];
   return <header className="topbar">
-    <div className="calendar"><Clock3 /><span><small>Thiên lịch</small><b>Năm {state.clock.year} · Tháng {state.clock.month}</b></span></div>
+    <div className="calendar"><Clock3 /><span><small>{state.perspective.mode === "character" ? "Nhân sinh" : "Thiên lịch"}</small><b>Năm {state.clock.year} · Tháng {state.clock.month}{state.perspective.mode === "character" ? ` · Ngày ${state.clock.day}` : ""}</b></span></div>
     <div className="resource-strip">{resource.map(item => <TooltipText content={item.hint} key={item.label}><div className={`${item.warning ? "warning" : ""} ${item.spirit ? "spirit" : ""}`} tabIndex={0}><small>{item.label}</small><b>{item.value}</b></div></TooltipText>)}</div>
     <AdvanceControls />
   </header>;
@@ -93,7 +94,7 @@ export function AppShell() {
       <div className="page"><Outlet /></div>
     </main>
     <MobileNavigation />
-    {lastAdvance && summaryOpen && <aside className="result-toast" aria-live="polite">
+    {lastAdvance && state.perspective.mode === "family" && summaryOpen && <aside className="result-toast" aria-live="polite">
       <button aria-label="Đóng tổng kết" onClick={() => setSummaryOpen(false)}><X /></button>
       <strong>{lastAdvance.cancelled ? "Đã dừng mô phỏng" : `Đã tiến ${lastAdvance.months} tháng`}</strong>
       <span>Dân số {lastAdvance.population >= 0 ? "+" : ""}{lastAdvance.population} · Quỹ {lastAdvance.treasury >= 0 ? "+" : ""}{format(lastAdvance.treasury)} · Lương {lastAdvance.foodMonths >= 0 ? "+" : ""}{format(lastAdvance.foodMonths)} tháng</span>

@@ -13,6 +13,7 @@ const ImmortalScreen = lazy(() => import("./screens/Immortal.js"));
 const ChronicleScreen = lazy(() => import("./screens/Chronicle.js"));
 const AnalyticsScreen = lazy(() => import("./screens/Analytics.js"));
 const WorldMapScreen = lazy(() => import("./screens/WorldMap.js"));
+const PersonalLifeScreen = lazy(() => import("./screens/PersonalLife.js"));
 const SettingsScreen = lazy(() => import("./screens/Settings.js"));
 
 export function App() {
@@ -34,6 +35,7 @@ export function App() {
             <Route path="/chronicle/reports" element={<ChronicleScreen mode="reports" />} />
             <Route path="/chronicle/analytics" element={<AnalyticsScreen />} />
             <Route path="/world/map" element={<WorldMapScreen />} />
+            <Route path="/life" element={<PersonalLifeScreen />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>

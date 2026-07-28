@@ -3,7 +3,7 @@ import {
   type GameCommand, type GameState, type CommandResult, type FamilyState, type RandomState,
   type SaveGame, type FamilyStrategy, type GovernanceMode, type FamilyProjectId, type SupportSupplyId, type FamilyExpertiseId, type FamilyResearchId, type FamilyAssetId, type FamilyVocationalId,
   type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank, type FamilyAnnualSnapshot,
-  type WorldState, type WorldFactionState, type WorldEncounterKind,
+  type WorldState, type WorldFactionState, type WorldEncounterKind, type PlayerPerspectiveState, type PersonalActionType, type PersonalEventKind,
 } from "../../domain-common/src/index.js";
 
 const YEAR_ZERO = 1;
@@ -79,6 +79,8 @@ function chanceImmortal(state: GameState, probability: number): boolean { return
 function intImmortal(state: GameState, min: number, max: number): number { return Math.floor(nextImmortal(state) * (max - min + 1)) + min; }
 function nextWorld(state: GameState): number { return nextRandom(state.world.rng); }
 function chanceWorld(state: GameState, probability: number): boolean { return nextWorld(state) < Math.max(0, Math.min(1, probability)); }
+function nextPersonal(state: GameState): number { return nextRandom(state.perspective.rng); }
+function chancePersonal(state: GameState, probability: number): boolean { return nextPersonal(state) < Math.max(0, Math.min(1, probability)); }
 
 function createWorld(seed: string): WorldState {
   const regions = [
@@ -108,8 +110,16 @@ function createWorld(seed: string): WorldState {
   return { regions, factions, encounters: [], rng: createRandomState(`${seed}|world`) };
 }
 
+function createPerspective(seed: string): PlayerPerspectiveState {
+  return { mode: "family", locationId: "nam-son", journal: [], rng: createRandomState(`${seed}|personal`) };
+}
+
 function clone<T>(value: T): T { return structuredClone(value); }
 function nameOf(character: CharacterState): string { return `${character.identity.familyName} ${character.identity.firstName}`; }
+function controlledCharacterId(state: GameState): CharacterId | undefined {
+  return state.perspective.mode === "character" ? state.perspective.controlledCharacterId : undefined;
+}
+function isPlayerControlled(state: GameState, id: CharacterId): boolean { return controlledCharacterId(state) === id; }
 function age(character: CharacterState, month: number): number { return Math.max(0, Math.floor((month - character.identity.birthMonth) / 12)); }
 function isAdult(character: CharacterState, month: number): boolean { return character.status === "alive" && age(character, month) >= 16; }
 
@@ -155,8 +165,8 @@ function event(state: GameState, type: string, payload: Record<string, unknown>)
 
 export function createGame(seed = "normal-001"): GameState {
   const state: GameState = {
-    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 13, gameVersion: "0.13.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path", "world"] },
-    clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [], world: createWorld(seed),
+    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 13, gameVersion: "0.13.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path", "world", "perspective"] },
+    clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [], world: createWorld(seed), perspective: createPerspective(seed),
   };
   const specs = [
     ["duc-thanh", "Đức Thành", "male", 1, 52], ["thi-lan", "Thị Lan", "female", 1, 49],
@@ -231,7 +241,7 @@ function processMarriages(state: GameState, events: DomainEvent[]): void {
   if (fullAutonomy(family) && !populationEmergency(state) && livingPopulation(state) >= autonomousPopulationTarget(state) - 2) return;
   const spouseLimit = (character: CharacterState) => fullAutonomy(family) ? 1 : marriageCapacity(character);
   const eligible = Object.values(state.characters).filter(character =>
-    isAdult(character, state.clock.totalMonths) && age(character, state.clock.totalMonths) >= 18 && age(character, state.clock.totalMonths) <= 35 && activeSpouses(state, character).length < spouseLimit(character),
+    !isPlayerControlled(state, character.id) && isAdult(character, state.clock.totalMonths) && age(character, state.clock.totalMonths) >= 18 && age(character, state.clock.totalMonths) <= 35 && activeSpouses(state, character).length < spouseLimit(character),
   );
   let autonomousMarriages = 0;
   for (const character of eligible) {
@@ -576,7 +586,7 @@ function processSpecialistProfessions(state: GameState, events: DomainEvent[]): 
   const traditions: Partial<Record<Exclude<CharacterState["occupation"], undefined>, FamilyVocationalId>> = { scholar: "scholarship", physician: "wellness", trainer: "martial_instruction", artisan: "craftsmanship" };
   const activeTrainers: CharacterState[] = [];
   for (const person of Object.values(state.characters)) {
-    if (person.status !== "alive" || person.martialJourney || person.cultivation || !person.occupation) continue;
+    if (person.status !== "alive" || isPlayerControlled(state, person.id) || person.martialJourney || person.cultivation || !person.occupation) continue;
     const tradition = traditions[person.occupation]; if (!tradition) continue;
     const aptitude = person.occupation === "scholar" ? person.attributes.intelligence : person.occupation === "physician" ? (person.attributes.intelligence + person.attributes.health) / 2 : person.occupation === "trainer" ? (person.skills.martialArts + person.attributes.health) / 2 : (person.attributes.intelligence + person.attributes.health) / 2;
     const xp = grantVocationalTradition(state, events, tradition, 1 + Math.max(0, aptitude - 40) * .02);
@@ -605,7 +615,7 @@ function martialJourneyInsight(person: CharacterState): { training: number; requ
 function beginMartialJourney(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID]; if (!fullAutonomy(family) || populationEmergency(state) || family.activeStrategy !== "martial") return;
   if (Object.values(state.characters).some(person => person.martialJourney)) return;
-  const candidates = Object.values(state.characters).filter(person => person.status === "alive" && martialTier(person) >= 4 && !person.martialRetreat && !person.martialSearch && !person.martialJourney && state.clock.totalMonths - Number(person.metadata.lastMartialJourneyMonth ?? -999) >= 120 && nextMartialRank(person, state));
+  const candidates = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && martialTier(person) >= 4 && !person.martialRetreat && !person.martialSearch && !person.martialJourney && state.clock.totalMonths - Number(person.metadata.lastMartialJourneyMonth ?? -999) >= 120 && nextMartialRank(person, state));
   const person = candidates.sort((a, b) => (martialTier(b) - martialTier(a)) || (b.skills.martialArts + b.attributes.health - a.skills.martialArts - a.attributes.health) || b.attributes.intelligence - a.attributes.intelligence)[0];
   if (!person) return;
   const surplus = Math.max(0, family.treasury - safeTreasury(state)); const tier = martialTier(person); const rate = tier >= 6 ? .20 : tier >= 5 ? .16 : .12; const expense = round2(surplus * rate);
@@ -638,7 +648,7 @@ function establishBranchEstate(state: GameState, events: DomainEvent[]): void {
 }
 function beginMartialTournament(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID]; if (!fullAutonomy(family) || populationEmergency(state) || family.activeStrategy !== "martial" || family.martialTournament || Object.values(state.characters).some(person => person.martialJourney) || (family.lastMartialTournamentMonth !== undefined && state.clock.totalMonths - family.lastMartialTournamentMonth < 60)) return;
-  const surplus = Math.max(0, family.treasury - safeTreasury(state)); const participants = Object.values(state.characters).filter(person => person.status === "alive" && martialTier(person) >= 2 && !person.martialRetreat && !person.martialSearch).sort((a, b) => martialTier(b) - martialTier(a) || b.skills.martialArts - a.skills.martialArts).slice(0, 3);
+  const surplus = Math.max(0, family.treasury - safeTreasury(state)); const participants = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && martialTier(person) >= 2 && !person.martialRetreat && !person.martialSearch).sort((a, b) => martialTier(b) - martialTier(a) || b.skills.martialArts - a.skills.martialArts).slice(0, 3);
   if (surplus < 800 || participants.length === 0 || martialTier(participants[0]!) < 4 || foodMonths(state) < 18) return;
   const expense = round2(surplus * .08); const lead = participants[0]!; const quality = Math.min(2, 1 + Math.log10(Math.max(1, expense / 200)) * .2 + lead.attributes.intelligence * .003 + lead.attributes.luck * .003 + martialHallLevel(state) * .04);
   family.treasury = round2(family.treasury - expense); family.martialTournament = { remainingDays: 180, expense, quality, participantIds: participants.map(person => person.id) }; family.lastMartialTournamentMonth = state.clock.totalMonths;
@@ -657,7 +667,7 @@ function processMartialTournament(state: GameState, events: DomainEvent[]): void
 }
 function beginJianghuExpedition(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID]; if (!fullAutonomy(family) || populationEmergency(state) || family.jianghuExpedition || family.martialTournament || Object.values(state.characters).some(person => person.martialJourney) || (family.lastJianghuExpeditionMonth !== undefined && state.clock.totalMonths - family.lastJianghuExpeditionMonth < 36)) return;
-  const surplus = Math.max(0, family.treasury - safeTreasury(state)); const participants = Object.values(state.characters).filter(person => person.status === "alive" && martialTier(person) >= 2 && !person.martialRetreat && !person.martialSearch).sort((a, b) => martialTier(b) - martialTier(a) || b.attributes.health - a.attributes.health).slice(0, 3);
+  const surplus = Math.max(0, family.treasury - safeTreasury(state)); const participants = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && martialTier(person) >= 2 && !person.martialRetreat && !person.martialSearch).sort((a, b) => martialTier(b) - martialTier(a) || b.attributes.health - a.attributes.health).slice(0, 3);
   if (surplus < 500 || participants.length === 0 || foodMonths(state) < 15) return;
   const kind = family.morality >= 60 ? "suppress_bandits" : family.activeStrategy === "prosperity" ? "escort" : "contend";
   const lead = participants[0]!; const expense = round2(surplus * .06); const quality = Math.min(2, 1 + lead.attributes.intelligence * .003 + lead.attributes.luck * .003 + martialTier(lead) * .08 + family.branchEstates * .03);
@@ -967,7 +977,7 @@ function processStewardAssignments(state: GameState, events: DomainEvent[]): voi
   const focus = fullAutonomy(family) ? autonomousMartialFocus(state, new Set([family.stewardId, family.coStewardId])) : undefined;
   const reservedForMartial = martialMode ? new Set(selectMartialSeeds(state, new Set([family.stewardId, family.coStewardId]), martialCohortLimit(state))) : new Set<CharacterId>(focus ? [focus.id] : []);
   const children = Object.values(state.characters).filter(person => person.status === "alive" && age(person, state.clock.totalMonths) < 16 && person.contributionPoints > 0);
-  const teacherCandidates = Object.values(state.characters).filter(person => isAdult(person, state.clock.totalMonths) && !person.cultivation && !reservedForMartial.has(person.id) && person.id !== family.stewardId && person.id !== family.coStewardId && (fullAutonomy(family) || (person.id !== family.leaderId && person.id !== family.coLeaderId)) && person.attributes.intelligence >= 40 && person.attributes.health >= 40)
+  const teacherCandidates = Object.values(state.characters).filter(person => isAdult(person, state.clock.totalMonths) && !isPlayerControlled(state, person.id) && !person.cultivation && !reservedForMartial.has(person.id) && person.id !== family.stewardId && person.id !== family.coStewardId && (fullAutonomy(family) || (person.id !== family.leaderId && person.id !== family.coLeaderId)) && person.attributes.intelligence >= 40 && person.attributes.health >= 40)
     .sort((a, b) => b.attributes.intelligence - a.attributes.intelligence || b.attributes.health - a.attributes.health);
   const teacherCapacity = familyTeacherCapacity(state);
   const teachers = storedFoodMonths >= 6 ? teacherCandidates.slice(0, Math.ceil(children.length / teacherCapacity)) : [];
@@ -985,7 +995,7 @@ function processStewardAssignments(state: GameState, events: DomainEvent[]): voi
       events.push(event(state, "STEWARD_ENROLLED_STUDENT", { teacherId: teacher.id, studentId: student.id }));
     }
   }
-  const protectedIds = new Set([family.stewardId, family.coStewardId, ...teacherIds]);
+  const protectedIds = new Set([family.stewardId, family.coStewardId, controlledCharacterId(state), ...teacherIds]);
   if (!fullAutonomy(family)) { protectedIds.add(family.leaderId); if (family.coLeaderId) protectedIds.add(family.coLeaderId); }
   const assignedIds: CharacterId[] = [];
   const martialSeeds = selectMartialSeeds(state, protectedIds);
@@ -1200,7 +1210,7 @@ function processFullAutonomyDecisions(state: GameState, events: DomainEvent[]): 
     }
   }
   establishBranchEstate(state, events); beginMartialJourney(state, events); beginMartialTournament(state, events); beginJianghuExpedition(state, events); holdClanCeremony(state, events);
-  const workers = Object.values(state.characters).filter(person => isAdult(person, state.clock.totalMonths) && !person.cultivation && person.id !== family.stewardId && person.id !== family.coStewardId);
+  const workers = Object.values(state.characters).filter(person => isAdult(person, state.clock.totalMonths) && !isPlayerControlled(state, person.id) && !person.cultivation && person.id !== family.stewardId && person.id !== family.coStewardId);
   const servants = workers.filter(person => person.householdRole === "servant");
   const clanAdults = workers.filter(person => person.householdRole === "clan_member").length;
   const housingSpace = housingCapacity(state);
@@ -1307,7 +1317,7 @@ function adultStudyMultiplier(state: GameState, student: CharacterState): number
 function processFood(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   const demand = monthlyFoodDemand(state);
-  const farmers = Object.values(state.characters).filter(person => person.status === "alive" && person.occupation === "farmer" && !person.martialTrainingArtId && !person.bodyTraining && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
+  const farmers = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.occupation === "farmer" && !person.martialTrainingArtId && !person.bodyTraining && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
   for (const farmer of farmers) {
     const yieldAmount = farmYieldFor(state, farmer);
     family.food += yieldAmount;
@@ -1330,7 +1340,7 @@ function processAutomaticTrading(state: GameState, events: DomainEvent[]): void 
   const family = state.families[FAMILY_ID];
   const reserveThreshold = annualFoodReserve(state);
   const marketCapacity = Math.floor(24 + livingPopulation(state) + family.projects.caravan * 8 + family.reputation * .1 + family.branchEstates * 12);
-  const traders = Object.values(state.characters).filter(person => person.status === "alive" && person.occupation === "trader" && !person.martialTrainingArtId && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
+  const traders = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.occupation === "trader" && !person.martialTrainingArtId && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
   let remainingMarketCapacity = marketCapacity;
   for (const trader of traders) {
     const multiplier = (1 + attributeBonus(trader.attributes.intelligence)) * policyMultiplier(state, "prosperity") * projectMultiplier(state, "caravan") * (1 + stewardManagementBonus(state)) * (1 + expertiseLevel(state, "commerce") * .01);
@@ -1370,7 +1380,7 @@ function processWorkAttribute(state: GameState, events: DomainEvent[], person: C
 }
 function processWorkLearning(state: GameState, events: DomainEvent[]): void {
   for (const person of Object.values(state.characters)) {
-    if (person.status !== "alive" || person.cultivation) continue;
+    if (person.status !== "alive" || isPlayerControlled(state, person.id) || person.cultivation) continue;
     if (person.occupation === "teacher") continue;
     if (person.occupation === "farmer") { processWorkAttribute(state, events, person, "health", "farmHealthProgress", "farmHealthBreakthroughMonths"); processWorkAttribute(state, events, person, "intelligence", "farmIntelligenceProgress", "tradeIntelligenceBreakthroughMonths", 1 / 12); }
     if (person.occupation === "trader") { processWorkAttribute(state, events, person, "intelligence", "tradeIntelligenceProgress", "tradeIntelligenceBreakthroughMonths"); processWorkAttribute(state, events, person, "health", "tradeHealthProgress", "farmHealthBreakthroughMonths", 1 / 12); }
@@ -1422,6 +1432,7 @@ function processTeaching(state: GameState, events: DomainEvent[]): void {
     const assignment = state.teachingAssignments[index]!;
     const teacher = state.characters[assignment.teacherId]!;
     const student = state.characters[assignment.studentId]!;
+    if (isPlayerControlled(state, teacher.id) || isPlayerControlled(state, student.id)) continue;
     if (assignment.concurrentWorkMultiplier !== undefined) {
       if (student.contributionPoints < 1) continue;
       student.contributionPoints -= 1;
@@ -1567,7 +1578,7 @@ function autonomousImmortalInvestigator(state: GameState, intel: ImmortalIntelSt
       : approach === "purchase" ? person.skills.investigation + person.skills.commerce + person.attributes.social
         : person.skills.investigation + person.attributes.social + person.attributes.luck * .25;
   return Object.values(state.characters)
-    .filter(person => person.status === "alive" && person.householdRole === "clan_member" && !person.cultivation && !person.martialJourney && !person.martialRetreat && !person.martialSearch && !busy.has(person.id))
+    .filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.householdRole === "clan_member" && !person.cultivation && !person.martialJourney && !person.martialRetreat && !person.martialSearch && !busy.has(person.id))
     .sort((a, b) => score(b) - score(a) || b.attributes.loyalty - a.attributes.loyalty)[0];
 }
 
@@ -1579,7 +1590,7 @@ function assignAutonomousCultivationDuties(state: GameState, events: DomainEvent
   const used = new Set<CharacterId>();
   const take = (duty: CultivationDuty, condition: boolean) => {
     if (!condition) return;
-    const person = residents.find(candidate => !used.has(candidate.id));
+    const person = residents.find(candidate => !used.has(candidate.id) && !isPlayerControlled(state, candidate.id));
     if (person) { desired.set(person.id, duty); used.add(person.id); }
   };
   const confirmedCandidates = Object.values(state.characters).filter(person => person.status === "alive" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high"));
@@ -1610,12 +1621,14 @@ function assignAutonomousCultivationDuties(state: GameState, events: DomainEvent
   take("guard", path.visibility >= 25 && !supplyCrisis);
   if (!supplyCrisis) take("spirit_farming", path.spiritFieldLevel > 0 && (reserveLow || path.spiritFieldLevel * 2 < baseDemand));
   for (const person of residents) {
+    if (isPlayerControlled(state, person.id)) continue;
     if (desired.has(person.id)) continue;
     const target = cultivationBreakthroughTarget(person);
     const canAdvance = Boolean(target && supportsCultivationTarget(person, target));
     desired.set(person.id, !canAdvance || savingForBreakthrough && (person.id !== focus?.id || focusHasProgress || supplyCrisis) ? path.spiritFieldLevel > 0 ? "spirit_farming" : "guard" : "cultivate");
   }
   for (const person of cultivators.filter(candidate => candidate.cultivation!.affiliation === "sect")) {
+    if (isPlayerControlled(state, person.id)) continue;
     const target = cultivationBreakthroughTarget(person);
     const canAdvance = Boolean(target && supportsCultivationTarget(person, target));
     desired.set(person.id, concealing ? canAdvance ? "cultivate" : "teach"
@@ -1642,7 +1655,7 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
 
   const verified = family.immortalPath.visibility < 80 ? Object.values(state.immortalIntels).filter(intel => intel.status === "verified" && state.clock.totalMonths <= intel.expiresAtMonth).sort((a, b) => b.detailLevel - a.detailLevel || b.reliability - a.reliability)[0] : undefined;
   if (verified) {
-    const representatives = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member" && !person.martialJourney && !person.martialRetreat && !person.cultivation?.breakthrough);
+    const representatives = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.householdRole === "clan_member" && !person.martialJourney && !person.martialRetreat && !person.cultivation?.breakthrough);
     const representative = representatives.sort((a, b) => (b.attributes.social + b.attributes.luck * .4 + b.attributes.loyalty * .2 + cultivationPower(b) * 4 + martialTier(b) * 3) - (a.attributes.social + a.attributes.luck * .4 + a.attributes.loyalty * .2 + cultivationPower(a) * 4 + martialTier(a) * 3))[0];
     if (representative) {
       const surplus = family.treasury - safeTreasury(state);
@@ -1697,7 +1710,7 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   }
 
   family = state.families[FAMILY_ID];
-  const untested = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member" && !person.spiritualAptitudeRevealed && age(person, state.clock.totalMonths) >= 12)
+  const untested = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.householdRole === "clan_member" && !person.spiritualAptitudeRevealed && age(person, state.clock.totalMonths) >= 12)
     .sort((a, b) => age(a, state.clock.totalMonths) - age(b, state.clock.totalMonths) || b.attributes.luck - a.attributes.luck || b.attributes.loyalty - a.attributes.loyalty)[0];
   const currentDemand = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation).reduce((sum, person) => sum + spiritFoodDemand(person), 0);
   const spiritReserve = currentDemand * 12;
@@ -1709,7 +1722,7 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   family = state.families[FAMILY_ID];
   const currentCultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
   const wanderingFaintOpening = canWanderingGuideFaintInitiation(state);
-  const candidate = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high" || (person.spiritualAptitude === "faint" && ((hasSectSponsorship(family) && family.immortalPath.favor >= 20) || wanderingFaintOpening))) && age(person, state.clock.totalMonths) >= 12)
+  const candidate = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.householdRole === "clan_member" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high" || (person.spiritualAptitude === "faint" && ((hasSectSponsorship(family) && family.immortalPath.favor >= 20) || wanderingFaintOpening))) && age(person, state.clock.totalMonths) >= 12)
     .sort((a, b) => (["none", "faint", "low", "medium", "high"].indexOf(b.spiritualAptitude) - ["none", "faint", "low", "medium", "high"].indexOf(a.spiritualAptitude)) || age(a, state.clock.totalMonths) - age(b, state.clock.totalMonths) || b.attributes.loyalty - a.attributes.loyalty)[0];
   const cultivatorCap = 1 + family.immortalPath.spiritFieldLevel + Math.floor(family.immortalPath.favor / 50);
   if (candidate && family.immortalPath.visibility < 80 && currentCultivators.length < cultivatorCap) {
@@ -1725,7 +1738,7 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   family = state.families[FAMILY_ID];
   const ready = Object.values(state.characters).filter(person => {
     const target = cultivationBreakthroughTarget(person); const cultivation = person.cultivation;
-    if (!target || !supportsCultivationTarget(person, target) || !cultivation || person.status !== "alive" || cultivation.breakthrough || cultivation.daoInjuryMonths > 0 || cultivation.stability < 60 || cultivation.progress < target.progress) return false;
+    if (!target || !supportsCultivationTarget(person, target) || !cultivation || person.status !== "alive" || isPlayerControlled(state, person.id) || cultivation.breakthrough || cultivation.daoInjuryMonths > 0 || cultivation.stability < 60 || cultivation.progress < target.progress) return false;
     if (target.realm === "foundation_establishment" && family.immortalPath.spiritFieldLevel < 3 && !(cultivation.affiliation === "sect" && family.immortalPath.favor >= 40)) return false;
     return family.spiritFood >= target.cost;
   }).sort((a, b) => cultivationPower(b) - cultivationPower(a) || aptitudeMultiplier(b.spiritualAptitude) - aptitudeMultiplier(a.spiritualAptitude))[0];
@@ -1902,8 +1915,8 @@ function processWorld(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   const living = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member");
   const cultivators = living.filter(person => person.cultivation);
-  const martialTeam = living.filter(person => !person.cultivation).sort((a, b) => martialTier(b) - martialTier(a) || b.skills.martialArts - a.skills.martialArts).slice(0, 3);
-  const immortalTeam = [...cultivators].sort((a, b) => cultivationPower(b) - cultivationPower(a)).slice(0, 3);
+  const martialTeam = living.filter(person => !person.cultivation && !isPlayerControlled(state, person.id)).sort((a, b) => martialTier(b) - martialTier(a) || b.skills.martialArts - a.skills.martialArts).slice(0, 3);
+  const immortalTeam = cultivators.filter(person => !isPlayerControlled(state, person.id)).sort((a, b) => cultivationPower(b) - cultivationPower(a)).slice(0, 3);
   if (state.clock.totalMonths % 12 === 0) {
     for (const faction of Object.values(state.world.factions)) {
       const growth = faction.kind === "immortal_clan" ? .01 : .02 + nextWorld(state) * .04;
@@ -1970,6 +1983,130 @@ function processWorld(state: GameState, events: DomainEvent[]): void {
   }
 }
 
+const PERSONAL_ACTION_DAYS: Record<Exclude<PersonalActionType, "travel">, number> = {
+  work: 7, martial_training: 7, cultivate: 7, socialize: 5, investigate: 10, rest: 7,
+};
+
+function personalJournal(state: GameState, characterIdValue: CharacterId, title: string, description: string, outcome: "positive" | "neutral" | "negative"): void {
+  state.perspective.journal.push({ id: `personal-${state.clock.totalDays}-${state.perspective.journal.length}`, day: state.clock.totalDays, characterId: characterIdValue, title, description, outcome });
+  if (state.perspective.journal.length > 100) state.perspective.journal.splice(0, state.perspective.journal.length - 100);
+}
+
+function personalEventDefinition(kind: PersonalEventKind, person: CharacterState, regionName: string) {
+  if (kind === "martial_challenge") return {
+    title: "Một lời khiêu chiến", description: `Một võ giả vô danh tại ${regionName} nhận ra khí thế của ${nameOf(person)} và xin được so chiêu.`,
+    choices: [{ id: "accept", label: "Nhận lời", description: "Có thể lĩnh ngộ hoặc chịu thương tích." }, { id: "decline", label: "Khước từ", description: "Giữ sức và tránh gây chú ý." }],
+  };
+  if (kind === "clan_dispute") return {
+    title: "Tranh chấp trong tộc", description: "Hai nhánh họ tranh luận về phần công lao trong một việc chung và tìm người phân xử.",
+    choices: [{ id: "mediate", label: "Đứng ra hòa giải", description: "Dùng uy tín cá nhân để kết thúc bất hòa." }, { id: "withdraw", label: "Không can dự", description: "Giữ mình ngoài chuyện nội bộ." }],
+  };
+  if (kind === "merchant_offer") return {
+    title: "Mối hàng bất ngờ", description: `Một thương nhân tại ${regionName} mời góp 20 tiền vào chuyến hàng ngắn.`,
+    choices: [{ id: "invest", label: "Góp vốn", description: "Có rủi ro nhưng lợi nhuận đáng kể." }, { id: "pass", label: "Bỏ qua", description: "Không đặt ngân quỹ vào chuyện chưa rõ." }],
+  };
+  if (kind === "bandit_road") return {
+    title: "Chặn đường", description: `Một nhóm sơn tặc xuất hiện trên đường qua ${regionName}.`,
+    choices: [{ id: "fight", label: "Đánh mở đường", description: "Dùng võ lực giải nguy và có thể thu chiến lợi phẩm." }, { id: "detour", label: "Đi đường vòng", description: "An toàn hơn nhưng không có thu hoạch." }],
+  };
+  if (kind === "spirit_trace") return {
+    title: "Một vệt linh khí", description: `Giữa ${regionName}, ${nameOf(person)} thoáng cảm thấy khí tức không thuộc phàm tục.`,
+    choices: [{ id: "follow", label: "Lần theo dấu vết", description: "Tu sĩ có thể tìm được đạo duyên; phàm nhân chỉ thu được manh mối." }, { id: "leave", label: "Rời đi", description: "Không mạo hiểm chạm vào chuyện tiên gia." }],
+  };
+  return {
+    title: "Ẩn y ven đường", description: `Một thầy thuốc ẩn cư tại ${regionName} nhận ra thương thế của ${nameOf(person)}.`,
+    choices: [{ id: "accept", label: "Xin chữa trị", description: "Chi 10 tiền để giảm thương tích." }, { id: "decline", label: "Từ chối", description: "Không nhận ân tình của người lạ." }],
+  };
+}
+
+function queuePersonalEvent(state: GameState, person: CharacterState, action: PersonalActionType): void {
+  const region = state.world.regions.find(item => item.id === state.perspective.locationId) ?? state.world.regions[0]!;
+  const pools: Record<PersonalActionType, PersonalEventKind[]> = {
+    work: ["clan_dispute", "merchant_offer"], martial_training: ["martial_challenge", "hidden_healer"],
+    cultivate: ["spirit_trace", "hidden_healer"], socialize: ["clan_dispute", "merchant_offer"],
+    investigate: ["spirit_trace", "merchant_offer", "bandit_road"], travel: ["bandit_road", "spirit_trace", "hidden_healer"], rest: ["hidden_healer", "clan_dispute"],
+  };
+  const needsHealing = person.healthConditions.length > 0 || (person.cultivation?.daoInjuryMonths ?? 0) > 0;
+  const pool = pools[action].filter(kind => kind !== "hidden_healer" || needsHealing);
+  const available = pool.length ? pool : ["clan_dispute"] as PersonalEventKind[];
+  const kind = available[Math.floor(nextPersonal(state) * available.length)]!;
+  const definition = personalEventDefinition(kind, person, region.name);
+  state.perspective.pendingEvent = {
+    id: `personal-event-${state.clock.totalDays}-${state.perspective.rng.cursor}`, kind, ...definition,
+    characterId: person.id, regionId: region.id, createdAtDay: state.clock.totalDays,
+  };
+}
+
+function completePersonalAction(state: GameState, events: DomainEvent[]): void {
+  const perspective = state.perspective; const action = perspective.action; const id = perspective.controlledCharacterId;
+  if (!action || !id) return;
+  const person = state.characters[id]; const family = state.families[FAMILY_ID];
+  if (!person || person.status !== "alive") { delete perspective.action; return; }
+  let description = ""; let outcome: "positive" | "neutral" | "negative" = "positive";
+  if (action.type === "work") {
+    const occupation = person.occupation;
+    if (occupation === "farmer") { const food = round2(Math.max(2, farmYieldFor(state, person) * action.totalDays / 30)); family.food = round2(family.food + food); description = `Hoàn thành một đợt nông vụ, góp thêm ${food} lương thực.`; }
+    else if (occupation === "trader") { const revenue = round2(8 + person.skills.commerce * .4); family.treasury = round2(family.treasury + revenue); person.skills.commerce += 1; description = `Tự xử lý một chuyến hàng nhỏ, thu ${revenue} tiền.`; }
+    else { person.attributes.intelligence += 1; description = `Chuyên tâm hoàn thành bổn phận ${occupation ?? "nội vụ"}, Trí tăng 1.`; }
+    grantContribution(state, person, 5);
+  } else if (action.type === "martial_training") {
+    const gain = 2 + Math.max(0, Math.floor(person.attributes.martialTalent / 40)); person.skills.martialArts += gain; person.attributes.health += 1; grantContribution(state, person, 2);
+    description = `Khổ luyện ${action.totalDays} ngày, Võ +${gain}, Sức +1.`;
+  } else if (action.type === "cultivate") {
+    const cultivation = person.cultivation!;
+    const cost = Math.max(1, Math.ceil(spiritFoodBaseDemand(person) * action.totalDays / 15));
+    const paid = Math.min(family.spiritFood, cost); family.spiritFood = round2(family.spiritFood - paid);
+    const gain = paid >= cost ? round2(action.totalDays * .5 * aptitudeMultiplier(person.spiritualAptitude)) : round2(action.totalDays * .15);
+    const target = cultivationBreakthroughTarget(person); if (target && supportsCultivationTarget(person, target)) cultivation.progress = round2(cultivation.progress + gain);
+    description = paid >= cost ? `Tĩnh tu ${action.totalDays} ngày, dùng ${cost} linh thực và tăng ${gain} tiến độ.` : `Linh thực không đủ; chỉ củng cố tâm cảnh, tăng ${gain} tiến độ.`; outcome = paid >= cost ? "positive" : "neutral";
+  } else if (action.type === "socialize") {
+    person.attributes.social += 1; family.reputation = round2(family.reputation + 1); grantContribution(state, person, 2);
+    description = "Thăm hỏi tộc nhân và người địa phương, Xã giao +1, danh tiếng gia tộc +1.";
+  } else if (action.type === "investigate") {
+    person.skills.investigation += 1; family.information = round2(family.information + 2);
+    const hidden = Object.values(state.world.factions).filter(faction => faction.kind === "martial_clan" && !faction.discovered);
+    if (hidden.length && chancePersonal(state, .35)) {
+      const faction = hidden[Math.floor(nextPersonal(state) * hidden.length)]!; faction.discovered = true; faction.discoveredAtMonth = state.clock.totalMonths;
+      description = `Thu thập đủ manh mối để xác định ${faction.name}; Điều tra +1, thông tin +2.`;
+      recordWorldEncounter(state, events, faction, "discovery", `Tìm thấy ${faction.name}`, description, "positive", [person.id], "WORLD_MARTIAL_FACTION_DISCOVERED");
+    } else description = "Theo dấu tin đồn địa phương; Điều tra +1, thông tin gia tộc +2.";
+  } else if (action.type === "travel") {
+    perspective.locationId = action.targetRegionId!; family.information = round2(family.information + 1);
+    const destination = state.world.regions.find(region => region.id === action.targetRegionId)!;
+    description = `Đã đến ${destination.name} sau ${action.totalDays} ngày, thông tin gia tộc +1.`;
+  } else {
+    person.healthConditions = person.healthConditions.map(condition => ({ ...condition, remainingMonths: condition.remainingMonths - 1 })).filter(condition => condition.remainingMonths > 0);
+    if (person.cultivation) { person.cultivation.stability = Math.min(100, person.cultivation.stability + 10); person.cultivation.daoInjuryMonths = Math.max(0, person.cultivation.daoInjuryMonths - 1); }
+    description = "Tĩnh dưỡng hoàn tất, giảm một tháng thương bệnh và hồi phục độ ổn định.";
+  }
+  personalJournal(state, person.id, "Hoàn thành hành động", description, outcome);
+  events.push(event(state, "PERSONAL_ACTION_COMPLETED", { characterId: person.id, action: action.type, days: action.totalDays, description, outcome }));
+  delete perspective.action;
+  const eventChance = action.type === "travel" || action.type === "investigate" ? .7 : action.type === "socialize" ? .5 : .28;
+  if (chancePersonal(state, eventChance)) {
+    queuePersonalEvent(state, person, action.type);
+    events.push(event(state, "PERSONAL_EVENT_TRIGGERED", { characterId: person.id, eventId: perspective.pendingEvent!.id, kind: perspective.pendingEvent!.kind }));
+  }
+}
+
+function processPersonalDay(state: GameState, events: DomainEvent[]): void {
+  const perspective = state.perspective;
+  if (perspective.mode !== "character" || perspective.pendingEvent || !perspective.action) return;
+  const person = perspective.controlledCharacterId ? state.characters[perspective.controlledCharacterId] : undefined;
+  if (!person || person.status !== "alive") return;
+  perspective.action.remainingDays -= 1;
+  if (perspective.action.remainingDays <= 0) completePersonalAction(state, events);
+}
+
+function reconcilePerspective(state: GameState, events: DomainEvent[]): void {
+  const id = controlledCharacterId(state); if (!id) return;
+  const person = state.characters[id];
+  if (person?.status === "alive") return;
+  personalJournal(state, id, "Kết thúc nhập thân", `${person ? nameOf(person) : "Nhân vật"} không còn có thể được điều khiển.`, "negative");
+  state.perspective.mode = "family"; delete state.perspective.controlledCharacterId; delete state.perspective.action; delete state.perspective.pendingEvent;
+  events.push(event(state, "CHARACTER_PERSPECTIVE_ENDED", { characterId: id, reason: person?.status ?? "missing" }));
+}
+
 const COMPACTABLE_ADVANCE_EVENTS = new Set(["FARM_HARVESTED", "FOOD_SOLD", "SERVANT_WAGE_PAID", "TEACHING_SESSION_COMPLETED", "MARTIAL_SERVICE_REVENUE", "CULTIVATION_SERVICE_REVENUE"]);
 const DROPPABLE_ADVANCE_EVENTS = new Set([
   "EXAM_PREPARATION_PROGRESS", "WORK_ATTRIBUTE_INCREASED", "WORK_BREAKTHROUGH_PROGRESS", "TEACHING_ATTRIBUTE_INCREASED",
@@ -2016,7 +2153,7 @@ function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
   // month to keep long and chunked advances mechanically identical.
   invalidateFamilyEffects(state);
   events.push(event(state, "MONTH_ADVANCED", { year: state.clock.year, month: state.clock.month }));
-  processMarriages(state, events); processBirths(state, events); processDeaths(state, events); processSuccession(state, events); processMartialBloodlineUpbringing(state); processComingOfAge(state, events); processLeadershipBenefits(state, events); processServantCitizenship(state, events); processServantWages(state, events);
+  processMarriages(state, events); processBirths(state, events); processDeaths(state, events); reconcilePerspective(state, events); processSuccession(state, events); processMartialBloodlineUpbringing(state); processComingOfAge(state, events); processLeadershipBenefits(state, events); processServantCitizenship(state, events); processServantWages(state, events);
   if (needsAutonomyReplan(state, events, monthEventStart)) { syncStewards(state, events); reviewAutonomousStrategy(state, events, true); processStewardAssignments(state, events); processFullAutonomyDecisions(state, events); }
   investMartialTreasury(state, events); processSpecialistProfessions(state, events); processResearch(state, events);
   processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
@@ -2028,6 +2165,7 @@ function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
 }
 type AdvanceRuntime = { martialPlan?: { month: number; storedFoodMonths: number; protectedIds: Set<CharacterId | undefined>; martialCohort: Set<CharacterId>; activeIds: Set<CharacterId>; aura: ReturnType<typeof familyMartialAura>; trainingAssigned: boolean } };
 function advanceOneDayInPlace(state: GameState, events: DomainEvent[], runtime: AdvanceRuntime): void {
+  processPersonalDay(state, events);
   processMartialTournament(state, events);
   processJianghuExpedition(state, events);
   processImmortalDaily(state, events);
@@ -2152,6 +2290,11 @@ function buildAdvanceReports(before: GameState, after: GameState, events: Domain
 }
 
 export function execute(state: GameState, command: GameCommand): CommandResult {
+  if (command.type === "ENTER_CHARACTER") return enterCharacter(state, command.characterId);
+  if (command.type === "LEAVE_CHARACTER") return leaveCharacter(state);
+  if (command.type === "START_PERSONAL_ACTION") return startPersonalAction(state, command.action, command.targetRegionId);
+  if (command.type === "CANCEL_PERSONAL_ACTION") return cancelPersonalAction(state);
+  if (command.type === "RESPOND_PERSONAL_EVENT") return respondPersonalEvent(state, command.choiceId);
   if (command.type === "ADVANCE_DAYS") return advanceDays(state, command.days);
   if (command.type === "PRACTICE_MARTIAL_ART") return practiceMartialArt(state, command.characterId, command.martialArtId, command.days);
   if (command.type === "START_MARTIAL_BREAKTHROUGH") return startMartialBreakthrough(state, command.characterId);
@@ -2178,6 +2321,7 @@ export function execute(state: GameState, command: GameCommand): CommandResult {
   if (command.type === "START_TEACHING") return startTeaching(state, command.teacherId, command.studentId);
   if (command.type === "STOP_TEACHING") return stopTeaching(state, command.studentId);
   if (command.type === "SELL_FOOD") return sellFood(state, command.characterId, command.amount);
+  if (state.perspective.mode === "character") return fail(state, "CHARACTER_TIME_SCALE", "Character perspective advances in days, not months.");
   if (!Number.isInteger(command.months) || command.months < 1 || command.months > 1200) return fail(state, "INVALID_COMMAND", "ADVANCE_TIME requires 1–1200 whole months.");
   const nextState = clone(state); const emittedEvents: DomainEvent[] = [];
   const runtime: AdvanceRuntime = {};
@@ -2188,9 +2332,10 @@ export function execute(state: GameState, command: GameCommand): CommandResult {
 
 function advanceDays(state: GameState, days: number): CommandResult {
   if (!Number.isInteger(days) || days < 1 || days > 36000) return fail(state, "INVALID_COMMAND", "ADVANCE_DAYS requires 1–36000 whole days.");
+  if (state.perspective.pendingEvent) return fail(state, "PERSONAL_EVENT_PENDING", "Resolve the current personal event before advancing time.");
   const nextState = clone(state); const emittedEvents: DomainEvent[] = [];
   const runtime: AdvanceRuntime = {};
-  for (let index = 0; index < days && !nextState.gameOver; index += 1) advanceOneDayInPlace(nextState, emittedEvents, runtime);
+  for (let index = 0; index < days && !nextState.gameOver && !nextState.perspective.pendingEvent; index += 1) advanceOneDayInPlace(nextState, emittedEvents, runtime);
   assertInvariants(nextState);
   return { success: true, state: nextState, emittedEvents, reports: buildAdvanceReports(state, nextState, emittedEvents, days), errors: [] };
 }
@@ -2199,7 +2344,7 @@ const MARTIAL_STAGE_ORDER = ["untrained", "novice", "knowledgeable", "proficient
 function processDailyMartial(state: GameState, events: DomainEvent[], runtime: AdvanceRuntime): void {
   const family = state.families[FAMILY_ID];
   if (!runtime.martialPlan || runtime.martialPlan.month !== state.clock.totalMonths) {
-    const protectedIds = new Set<CharacterId | undefined>([family.stewardId, family.coStewardId]);
+    const protectedIds = new Set<CharacterId | undefined>([family.stewardId, family.coStewardId, controlledCharacterId(state)]);
     if (!fullAutonomy(family)) { protectedIds.add(family.leaderId); if (family.coLeaderId) protectedIds.add(family.coLeaderId); }
     const mentorship = martialMentorship(state);
     runtime.martialPlan = { month: state.clock.totalMonths, storedFoodMonths: foodMonths(state), protectedIds, martialCohort: new Set([...selectMartialSeeds(state, protectedIds, martialCohortLimit(state)), ...mentorship.traineeIds]), activeIds: new Set(), aura: familyMartialAura(state), trainingAssigned: false };
@@ -2208,7 +2353,7 @@ function processDailyMartial(state: GameState, events: DomainEvent[], runtime: A
   if (!runtime.martialPlan.trainingAssigned) {
     const focusId = fullAutonomy(family) ? autonomousMartialFocus(state, protectedIds)?.id : undefined;
     for (const person of Object.values(state.characters)) {
-      if (person.status !== "alive" || person.cultivation || !autonomyEnabled(family) || protectedIds.has(person.id)) continue;
+      if (person.status !== "alive" || isPlayerControlled(state, person.id) || person.cultivation || !autonomyEnabled(family) || protectedIds.has(person.id)) continue;
       if (fullAutonomy(family) && family.activeStrategy === "martial" && martialCohort.has(person.id) && person.occupation === "teacher") {
         delete person.occupation; delete person.occupationSource;
         state.teachingAssignments = state.teachingAssignments.filter(assignment => assignment.teacherId !== person.id);
@@ -2220,7 +2365,7 @@ function processDailyMartial(state: GameState, events: DomainEvent[], runtime: A
       else if (activeMartialTraining && target) { person.martialTrainingArtId = martialArtForNextRank(state, person); delete person.bodyTraining; }
       else { delete person.martialTrainingArtId; delete person.bodyTraining; }
     }
-    for (const person of Object.values(state.characters)) if (person.status === "alive" && !person.cultivation && (person.martialRetreat || person.martialJourney || person.martialSearch || person.bodyTraining || person.martialTrainingArtId || martialCohort.has(person.id) || person.id === focusId || martialTier(person) >= 1)) runtime.martialPlan.activeIds.add(person.id);
+    for (const person of Object.values(state.characters)) if (person.status === "alive" && !person.cultivation && (!isPlayerControlled(state, person.id) || person.martialRetreat || person.martialJourney || person.martialSearch) && (person.martialRetreat || person.martialJourney || person.martialSearch || person.bodyTraining || person.martialTrainingArtId || martialCohort.has(person.id) || person.id === focusId || martialTier(person) >= 1)) runtime.martialPlan.activeIds.add(person.id);
     runtime.martialPlan.trainingAssigned = true;
   }
   for (const id of runtime.martialPlan.activeIds) {
@@ -2567,6 +2712,137 @@ function buildSpiritField(input: GameState): CommandResult {
   return succeed(state, [event(state, "SPIRIT_FIELD_BUILT", { level: nextFamily.immortalPath.spiritFieldLevel, cost, contributionCost, requiredFavor, favorCost })]);
 }
 
+function enterCharacter(input: GameState, id: CharacterId): CommandResult {
+  const person = input.characters[id];
+  if (!person || person.status !== "alive" || person.householdRole !== "clan_member") return fail(input, "INVALID_CHARACTER", "Only a living clan member can be controlled.");
+  if (age(person, input.clock.totalMonths) < 12) return fail(input, "CHARACTER_TOO_YOUNG", "Character perspective requires a clan member aged at least twelve.");
+  if (input.perspective.pendingEvent || input.perspective.action) return fail(input, "PERSONAL_ACTIVITY_ACTIVE", "Finish the current personal action or event before switching characters.");
+  const family = input.families[FAMILY_ID];
+  const groupBusy = family.martialTournament?.participantIds.includes(id) || family.jianghuExpedition?.participantIds.includes(id);
+  if (person.martialRetreat || person.martialJourney || person.martialSearch || person.cultivation?.breakthrough || groupBusy) return fail(input, "CHARACTER_BUSY", "This character is already committed to a long-running activity.");
+  const state = clone(input); const next = state.characters[id];
+  const priorId = state.perspective.controlledCharacterId;
+  if (priorId && priorId !== id && state.characters[priorId]) state.characters[priorId].metadata.personalLocationId = state.perspective.locationId;
+  delete next.bodyTraining; delete next.martialTrainingArtId;
+  state.perspective.mode = "character"; state.perspective.controlledCharacterId = id;
+  state.perspective.locationId = String(next.metadata.personalLocationId ?? "nam-son");
+  personalJournal(state, id, "Bắt đầu nhập thân", `Người chơi bắt đầu quan sát và hành động qua ${nameOf(next)}.`, "neutral");
+  return succeed(state, [event(state, "CHARACTER_PERSPECTIVE_ENTERED", { characterId: id, locationId: state.perspective.locationId })]);
+}
+
+function leaveCharacter(input: GameState): CommandResult {
+  const id = input.perspective.controlledCharacterId;
+  if (input.perspective.mode !== "character" || !id) return fail(input, "NOT_IN_CHARACTER", "No character perspective is active.");
+  if (input.perspective.pendingEvent || input.perspective.action) return fail(input, "PERSONAL_ACTIVITY_ACTIVE", "Finish the current personal action or event before returning to family view.");
+  const state = clone(input); const person = state.characters[id];
+  if (person) person.metadata.personalLocationId = state.perspective.locationId;
+  state.perspective.mode = "family"; delete state.perspective.controlledCharacterId;
+  personalJournal(state, id, "Trở về gia tộc", "Người chơi trở lại góc nhìn quản trị toàn gia tộc.", "neutral");
+  return succeed(state, [event(state, "CHARACTER_PERSPECTIVE_LEFT", { characterId: id })]);
+}
+
+function startPersonalAction(input: GameState, actionType: PersonalActionType, targetRegionId?: string): CommandResult {
+  const perspective = input.perspective; const id = perspective.controlledCharacterId;
+  if (perspective.mode !== "character" || !id) return fail(input, "NOT_IN_CHARACTER", "Enter a living clan member before choosing a personal action.");
+  if (perspective.action || perspective.pendingEvent) return fail(input, "PERSONAL_ACTIVITY_ACTIVE", "Finish the current personal action or event first.");
+  const person = input.characters[id];
+  if (!person || person.status !== "alive") return fail(input, "INVALID_CHARACTER", "The controlled character is no longer alive.");
+  if (actionType === "martial_training" && person.cultivation) return fail(input, "PERSONAL_ACTION_UNAVAILABLE", "A cultivator should use personal cultivation instead of ordinary martial training.");
+  if (actionType === "cultivate" && (!person.cultivation || person.cultivation.breakthrough || person.cultivation.daoInjuryMonths > 0 || person.cultivation.stability < 50)) return fail(input, "PERSONAL_ACTION_UNAVAILABLE", "Personal cultivation requires a stable cultivator who is not breaking through.");
+  if (actionType === "cultivate") {
+    const target = cultivationBreakthroughTarget(person);
+    if (!target || !supportsCultivationTarget(person, target)) return fail(input, "PERSONAL_ACTION_UNAVAILABLE", "This cultivator has reached the current aptitude or content ceiling.");
+    if (input.families[FAMILY_ID].spiritFood < 1) return fail(input, "INSUFFICIENT_SPIRIT_FOOD", "Personal cultivation needs at least one spirit food.");
+  }
+  let days: number; let destinationName: string | undefined;
+  if (actionType === "travel") {
+    const region = input.world.regions.find(item => item.id === targetRegionId);
+    if (!region) return fail(input, "INVALID_REGION", "Travel requires a valid destination.");
+    if (region.id === perspective.locationId) return fail(input, "ALREADY_THERE", "The character is already in that region.");
+    days = 3 + region.danger * 2; destinationName = region.name;
+  } else days = PERSONAL_ACTION_DAYS[actionType];
+  const state = clone(input);
+  state.perspective.action = { type: actionType, startedAtDay: state.clock.totalDays, remainingDays: days, totalDays: days, ...(actionType === "travel" ? { targetRegionId } : {}) };
+  const description = actionType === "travel" ? `Lên đường tới ${destinationName}, dự kiến ${days} ngày.` : `Bắt đầu ${actionType} trong ${days} ngày.`;
+  personalJournal(state, id, "Bắt đầu hành động", description, "neutral");
+  return succeed(state, [event(state, "PERSONAL_ACTION_STARTED", { characterId: id, action: actionType, days, targetRegionId })]);
+}
+
+function cancelPersonalAction(input: GameState): CommandResult {
+  const action = input.perspective.action; const id = input.perspective.controlledCharacterId;
+  if (input.perspective.mode !== "character" || !id || !action) return fail(input, "NO_PERSONAL_ACTION", "There is no personal action to cancel.");
+  if (input.perspective.pendingEvent) return fail(input, "PERSONAL_EVENT_PENDING", "Resolve the current personal event before changing plans.");
+  const state = clone(input); const elapsed = action.totalDays - action.remainingDays;
+  delete state.perspective.action;
+  personalJournal(state, id, "Hủy hành động", `Dừng ${action.type} sau ${elapsed}/${action.totalDays} ngày; chưa nhận kết quả.`, "neutral");
+  return succeed(state, [event(state, "PERSONAL_ACTION_CANCELLED", { characterId: id, action: action.type, elapsedDays: elapsed, totalDays: action.totalDays })]);
+}
+
+function respondPersonalEvent(input: GameState, choiceId: string): CommandResult {
+  const pending = input.perspective.pendingEvent; const id = input.perspective.controlledCharacterId;
+  if (!pending || !id || input.perspective.mode !== "character") return fail(input, "NO_PERSONAL_EVENT", "There is no personal event awaiting a decision.");
+  if (!pending.choices.some(choice => choice.id === choiceId)) return fail(input, "INVALID_PERSONAL_CHOICE", "That choice is not available for this event.");
+  const state = clone(input); const person = state.characters[id]; const family = state.families[FAMILY_ID]; const events: DomainEvent[] = [];
+  let description = ""; let outcome: "positive" | "neutral" | "negative" = "neutral";
+  if (pending.kind === "martial_challenge") {
+    if (choiceId === "decline") description = "Khước từ lời khiêu chiến và rời đi trong bình an.";
+    else {
+      const success = chancePersonal(state, Math.min(.9, .35 + martialTier(person) * .1 + person.skills.martialArts / 1200));
+      person.skills.martialArts += success ? 3 : 1; family.prestige = round2(Math.max(0, family.prestige + (success ? 3 : -1)));
+      if (!success) person.healthConditions.push({ id: "injury", severity: 1, remainingMonths: 1 });
+      description = success ? "Thắng cuộc so chiêu, Võ +3 và uy danh gia tộc +3." : "Thất thế nhưng có lĩnh ngộ, Võ +1 và chịu thương nhẹ."; outcome = success ? "positive" : "negative";
+    }
+  } else if (pending.kind === "clan_dispute") {
+    if (choiceId === "withdraw") description = "Không can dự; tranh chấp được giao lại cho quản gia.";
+    else {
+      const success = chancePersonal(state, Math.min(.9, .45 + person.attributes.social / 200 + person.attributes.intelligence / 400));
+      if (success) { person.attributes.social += 1; family.reputation = round2(family.reputation + 2); grantContribution(state, person, 4); }
+      description = success ? "Hòa giải thành công, Xã giao +1, danh tiếng +2 và nhận thêm công đức." : "Lời phân xử chưa đủ sức thuyết phục, đôi bên tạm thời giải tán."; outcome = success ? "positive" : "neutral";
+    }
+  } else if (pending.kind === "merchant_offer") {
+    if (choiceId === "pass") description = "Từ chối mối hàng chưa rõ.";
+    else if (family.treasury < 20) { description = "Ngân quỹ không đủ 20 tiền để góp vốn."; outcome = "negative"; }
+    else {
+      family.treasury = round2(family.treasury - 20); const success = chancePersonal(state, .68);
+      const revenue = success ? round2(35 + nextPersonal(state) * 35) : round2(5 + nextPersonal(state) * 8);
+      family.treasury = round2(family.treasury + revenue); person.skills.commerce += 1;
+      description = success ? `Chuyến hàng thuận lợi, thu về ${revenue} tiền và Thương vụ +1.` : `Chuyến hàng thất bại, chỉ thu hồi ${revenue} tiền nhưng Thương vụ +1.`; outcome = success ? "positive" : "negative";
+    }
+  } else if (pending.kind === "bandit_road") {
+    if (choiceId === "detour") description = "Chọn đường vòng và tránh được xung đột.";
+    else {
+      const success = chancePersonal(state, Math.min(.92, .25 + martialTier(person) * .12 + person.skills.martialArts / 1000 + person.attributes.health / 1000));
+      if (success) { const reward = round2(12 + nextPersonal(state) * 28); family.treasury = round2(family.treasury + reward); family.reputation = round2(family.reputation + 2); person.skills.martialArts += 2; description = `Đánh lui sơn tặc, thu ${reward} tiền, Võ +2 và danh tiếng +2.`; outcome = "positive"; }
+      else { person.healthConditions.push({ id: "injury", severity: 2, remainingMonths: 2 }); person.skills.martialArts += 1; description = "Không phá được vòng vây, chịu thương hai tháng nhưng Võ +1."; outcome = "negative"; }
+    }
+  } else if (pending.kind === "spirit_trace") {
+    if (choiceId === "leave") description = "Chủ động rời khỏi dấu vết linh khí.";
+    else if (person.cultivation) {
+      const target = cultivationBreakthroughTarget(person); if (target && supportsCultivationTarget(person, target)) person.cultivation.progress = round2(person.cultivation.progress + 4);
+      family.immortalPath.visibility = Math.min(100, family.immortalPath.visibility + 1);
+      const hidden = Object.values(state.world.factions).filter(faction => faction.kind === "immortal_clan" && !faction.discovered);
+      if (hidden.length && chancePersonal(state, .35)) {
+        const faction = hidden[Math.floor(nextPersonal(state) * hidden.length)]!; faction.discovered = true; faction.discoveredAtMonth = state.clock.totalMonths;
+        description = `Lần theo khí tức và nhận ra dấu vết của ${faction.name}; tiến độ tu luyện +4.`;
+        recordWorldEncounter(state, events, faction, "discovery", `Thoáng thấy ${faction.name}`, description, "positive", [person.id], "WORLD_IMMORTAL_FACTION_DISCOVERED"); outcome = "positive";
+      } else { description = "Tìm được một chỗ linh khí mỏng, tiến độ tu luyện +4."; outcome = "positive"; }
+    } else { family.information = round2(family.information + 2); description = "Không thể chạm đến linh khí nhưng ghi lại được manh mối, thông tin +2."; outcome = "neutral"; }
+  } else {
+    if (choiceId === "decline") description = "Không nhận chữa trị từ người lạ.";
+    else if (family.treasury < 10) { description = "Không đủ 10 tiền trả phí chữa trị."; outcome = "negative"; }
+    else {
+      family.treasury = round2(family.treasury - 10);
+      person.healthConditions = person.healthConditions.map(condition => ({ ...condition, remainingMonths: Math.max(0, condition.remainingMonths - 2) })).filter(condition => condition.remainingMonths > 0);
+      if (person.cultivation) person.cultivation.daoInjuryMonths = Math.max(0, person.cultivation.daoInjuryMonths - 2);
+      description = "Ẩn y chữa trị thành công, giảm hai tháng thương bệnh."; outcome = "positive";
+    }
+  }
+  personalJournal(state, person.id, pending.title, description, outcome);
+  delete state.perspective.pendingEvent;
+  events.push(event(state, "PERSONAL_EVENT_RESOLVED", { characterId: person.id, eventId: pending.id, kind: pending.kind, choiceId, outcome, description }));
+  return succeed(state, events);
+}
+
 function fail(state: GameState, code: string, message: string): CommandResult { return { success: false, state, emittedEvents: [], reports: [], errors: [{ code, message }] }; }
 function succeed(state: GameState, emittedEvents: DomainEvent[]): CommandResult { return { success: true, state, emittedEvents, reports: [], errors: [] }; }
 function setOccupation(input: GameState, id: CharacterId, occupation: CharacterState["occupation"]): CommandResult {
@@ -2713,6 +2989,7 @@ export function assertInvariants(state: GameState): void {
   if (!Array.isArray(state.marriages)) throw new Error("Game state has no marriage registry.");
   if (!state.immortalIntels || !Array.isArray(state.immortalInvestigations)) throw new Error("Game state has no immortal-path state.");
   if (!state.world || !Array.isArray(state.world.regions) || !state.world.factions || !Array.isArray(state.world.encounters)) throw new Error("Game state has no world map state.");
+  if (!state.perspective || !Array.isArray(state.perspective.journal) || !state.perspective.rng) throw new Error("Game state has no player perspective state.");
   for (const character of Object.values(state.characters)) {
     if (!state.families[character.familyId]) throw new Error(`Character ${character.id} has no family.`);
     if (!Array.isArray(character.spouseIds)) throw new Error(`Character ${character.id} has no spouse list.`);
@@ -2731,6 +3008,10 @@ export function assertInvariants(state: GameState): void {
   if (family && !RANK_ORDER.includes(family.lineage.highestMartialRank)) throw new Error("Family martial lineage is invalid.");
   if (family && (!family.immortalPath || family.immortalPath.spiritFieldLevel < 0 || family.immortalPath.spiritFieldLevel > 5 || family.immortalPath.favor < 0 || family.immortalPath.favor > 100 || family.immortalPath.visibility < 0 || family.immortalPath.visibility > 100)) throw new Error("Family immortal path is invalid.");
   if (state.world && Object.values(state.world.factions).some(faction => faction.relation < -100 || faction.relation > 100 || faction.power < 0 || faction.secrecy < 0 || faction.secrecy > 100)) throw new Error("World faction state is invalid.");
+  if (state.perspective && !state.world.regions.some(region => region.id === state.perspective.locationId)) throw new Error("Player perspective has an invalid location.");
+  if (state.perspective?.mode === "character" && (!state.perspective.controlledCharacterId || state.characters[state.perspective.controlledCharacterId]?.status !== "alive")) throw new Error("Character perspective requires a living controlled character.");
+  if (state.perspective?.mode === "family" && state.perspective.controlledCharacterId) throw new Error("Family perspective cannot retain a controlled character.");
+  if (state.perspective?.action && (!Number.isInteger(state.perspective.action.remainingDays) || state.perspective.action.remainingDays < 1 || state.perspective.action.remainingDays > state.perspective.action.totalDays)) throw new Error("Personal action duration is invalid.");
   if (!state.gameOver && family && state.characters[family.leaderId]?.status !== "alive") throw new Error("A living family must have a living leader.");
 }
 
@@ -2745,11 +3026,19 @@ export function loadSave(json: string): GameState {
   state.immortalInvestigations ??= [];
   state.meta.enabledModules ??= [];
   if (!state.meta.enabledModules.includes("world")) state.meta.enabledModules.push("world");
+  if (!state.meta.enabledModules.includes("perspective")) state.meta.enabledModules.push("perspective");
   state.world ??= createWorld(state.meta.seed);
   state.world.regions ??= createWorld(state.meta.seed).regions;
   state.world.factions ??= createWorld(state.meta.seed).factions;
   state.world.encounters ??= [];
   state.world.rng ??= createRandomState(`${state.meta.seed}|world`);
+  state.perspective ??= createPerspective(state.meta.seed);
+  state.perspective.locationId ??= "nam-son";
+  state.perspective.journal ??= [];
+  state.perspective.rng ??= createRandomState(`${state.meta.seed}|personal`);
+  if (state.perspective.mode === "character" && (!state.perspective.controlledCharacterId || state.characters[state.perspective.controlledCharacterId]?.status !== "alive")) {
+    state.perspective.mode = "family"; delete state.perspective.controlledCharacterId; delete state.perspective.action; delete state.perspective.pendingEvent;
+  }
   for (const family of Object.values(state.families)) {
     const legacy = family as FamilyState & { warehouse?: { fruit: number; meat: number; rice: number; fruitSeeds: number } };
     if (legacy.warehouse) {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { characterId } from "../../domain-common/src/index.js";
-import { createGame } from "../../simulation-core/src/index.js";
+import { createGame, execute } from "../../simulation-core/src/index.js";
 import {
   housingCapacity, selectCharacterBenefits, selectCultivationCandidates, selectFamilySummary,
-  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectProjectDevelopment, selectWorldMap,
+  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectPersonalLife, selectProjectDevelopment, selectWorldMap,
 } from "./index.js";
 
 describe("game read model", () => {
@@ -14,6 +14,17 @@ describe("game read model", () => {
     expect(map.immortalCount).toBe(0);
     expect(map.hiddenCount).toBe(8);
     expect(map.nextImmortalHint).toContain("ẩn");
+  });
+
+  it("projects actions and travel destinations for an embodied character", () => {
+    const id = characterId("duc-binh");
+    const state = execute(createGame("ui-personal-life"), { type: "ENTER_CHARACTER", characterId: id }).state;
+    const life = selectPersonalLife(state)!;
+    expect(life.person.id).toBe(id);
+    expect(life.region.id).toBe("nam-son");
+    expect(life.actions.find(item => item.type === "martial_training")).toMatchObject({ enabled: true, days: 7 });
+    expect(life.actions.find(item => item.type === "cultivate")).toMatchObject({ enabled: false });
+    expect(life.travelRegions).toHaveLength(4);
   });
 
   it("uses branch estates in the shared housing summary", () => {

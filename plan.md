@@ -2058,6 +2058,48 @@ Web UI có route `/world/map`, hiển thị vùng đất, thế lực đã biế
 
 ---
 
+## 25.5. Nhập thân nhân vật MVP
+
+Người chơi có thể chuyển từ góc nhìn gia tộc sang một tộc nhân còn sống từ 12 tuổi. Đây là lớp RPG theo lượt trên simulation hiện có, không phải open world thời gian thực:
+
+* góc nhìn gia tộc advance theo tháng/năm;
+* góc nhìn nhân vật advance theo ngày;
+* Toàn quyền tiếp tục xử lý người khác nhưng không đổi nghề, duty, hôn phối hoặc tự cử nhân vật đang điều khiển vào hoạt động dài;
+* người chơi có thể đổi nhân vật hoặc trở lại gia tộc khi không có action/event đang chờ;
+* nhân vật chết hoặc rời tộc sẽ tự kết thúc perspective.
+
+Các action MVP:
+
+| Action | Thời lượng | Kết quả chính |
+|---|---:|---|
+| Làm việc | 7 ngày | tài nguyên, kỹ năng nghề và công đức |
+| Luyện võ | 7 ngày | Võ, Sức và kinh nghiệm biến cố |
+| Tĩnh tu | 7 ngày | tiêu linh thực, tăng tiến độ tu luyện |
+| Giao tế | 5 ngày | Xã giao, reputation và quan hệ |
+| Điều tra | 10 ngày | investigation, information và discovery |
+| Tĩnh dưỡng | 7 ngày | giảm thương bệnh/đạo thương |
+| Du hành | 7–13 ngày | đổi vùng theo danger và mở event địa phương |
+
+Personal event MVP gồm lời khiêu chiến, tranh chấp trong tộc, mối hàng, sơn tặc chặn đường, vệt linh khí và ẩn y. Event có hai choice, chặn advance tới khi được giải quyết và ghi vào journal tối đa 100 mục. Perspective dùng RNG stream riêng trong save; action có thể hủy trước khi hoàn thành nhưng không nhận kết quả.
+
+Web UI có route `/life`, nút nhập thân trong character sheet, trạng thái vị trí/action, điều khiển ngày, event choice, travel list và nhật ký 20 mục gần nhất.
+
+---
+
+## 25.6. Lớp trình bày Three.js
+
+Ba giai đoạn 3D được triển khai như một lớp trình bày độc lập với simulation:
+
+1. `/world/map` mặc định dựng bản đồ low-poly bằng Three.js, cho phép orbit, zoom và chọn vùng; người chơi luôn có thể chuyển lại bản đồ 2D.
+2. Scene thế giới biểu diễn võ gia, tiên gia và encounter gần đây bằng marker riêng, đồng thời có địa hình, mặt nước, núi, sương, linh khí và chu kỳ ánh sáng động.
+3. `/life` dựng tiểu cảnh vùng của nhân vật gồm nhà, đường, ao, nhân vật, hào quang action và mật độ linh khí thay đổi theo trạng thái tu tiên.
+
+Three.js chỉ nhận world/perspective read-model, không ghi vào `GameState`, không dùng RNG simulation và không ảnh hưởng determinism. Route vẫn lazy-load theo Vite; renderer giới hạn pixel ratio, dọn geometry/material/frame khi unmount, tôn trọng `prefers-reduced-motion`, xử lý context loss và hiện fallback khi WebGL không khả dụng. Scene builder có thể test trong Node mà không cần GPU; UI integration kiểm tra cả fallback và công tắc 2D.
+
+Đây là 3D quan sát/tương tác bản đồ, chưa phải action game: nhân vật trong tiểu cảnh chưa có collision, inventory 3D, chiến đấu real-time hay hệ thống animation model GLTF.
+
+---
+
 # 26. Chuỗi tiếp xúc tiên nhân
 
 ## 26.1. Giai đoạn 1 — Tin đồn

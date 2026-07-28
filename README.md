@@ -4,7 +4,7 @@ MVP simulation core for a generational cultivation-family management game.
 
 ## Current milestone
 
-Version 0.13 adds UI v2 on top of the family-management and martial simulation: responsive navigation, action-center guidance, routed character sheets, interactive genealogy, annual analytics snapshots, save migration to schema v13 and accessible mobile layouts. The immortal-path loop remains playable through Foundation Establishment.
+Version 0.13 adds UI v2 on top of the family-management and martial simulation: responsive navigation, action-center guidance, routed character sheets, interactive genealogy, annual analytics snapshots, optional Three.js world/diorama scenes, save migration to schema v13 and accessible mobile layouts. The immortal-path loop remains playable through Foundation Establishment.
 
 ## Implemented household rules
 
@@ -47,6 +47,7 @@ Version 0.13 adds UI v2 on top of the family-management and martial simulation: 
 - Spirit fields cost ordinary treasury, clan contribution and Favor but produce scarce spirit food. A field keeper's spiritual-root quality and achieved cultivation affect yield. They progress from level 1 to 5 through real cultivation gates: level 1 needs a cultivator or 10 Favor; levels 2–5 respectively need a cultivator, Qi Sensing, Qi Refining, and Qi Refining layer 4, plus 10 / 20 / 35 / 55 Favor. Cultivators consume more at higher realms; shortages halt progress, reduce stability and eventually cause dao injury. Public growth raises immortal visibility, which creates pressure and resource loss unless an assigned resident guardian can deter it.
 - Immortal rolls use a dedicated saved RNG stream, so investigating or breaking through does not perturb unrelated birth, death, marriage or martial rolls.
 - The world map contains five regions and ten neighboring powers: eight martial clans become known through roads, caravans and reputation, while two immortal clans remain almost impossible to detect until the family has its own cultivator. A discovered power can exchange techniques, challenge the clan, form a convoy alliance, warn against trespass or request an immortal rescue; these encounters alter relations, prestige, treasury, skills and spiritual resources and are recorded in the chronicle.
+- Character perspective is optional: enter any living clan member aged twelve or older from their profile, then advance by days while working, training, cultivating, socializing, investigating, resting or travelling. Full Autonomy continues to run the clan but does not reassign, marry, recruit for expeditions, test aptitude, initiate cultivation or change cultivation duty for the controlled person.
 
 ## Tiên duyên và tu luyện
 
@@ -65,7 +66,15 @@ build-spirit-field
 
 `immortal` hiển thị tin đang có, hạn cơ hội, kết quả thử linh căn, người tu luyện, tiến độ, đạo thương, Favor, visibility và cấp linh điền. Ở Toàn quyền, quản gia tự chạy toàn bộ tuyến: giữ tối đa hai cuộc điều tra, chọn cách tiếp xúc, thử linh căn, chọn khai linh tại gia/tông môn hợp lệ, xây/nâng linh điền theo cảnh giới và Favor, điều phối nhiệm vụ theo ngưỡng dự trữ có hysteresis, giữ Favor cần cho cấp linh điền kế tiếp, giữ linh thực phá cảnh và chuyển cả nhánh sang che giấu khi visibility tăng. Cơ duyên hồi phục vẫn xuất hiện thưa hơn sau khi nhập đạo; áp lực tiên đạo chỉ lấy phần linh thực vượt dự trữ tu luyện được bảo vệ. Khi một cổ tích hoặc linh dược chưa mở pháp môn, bot tiếp tục tìm cơ duyên thay vì coi tiên lộ đã hoàn tất. Mọi lựa chọn đều ghi lý do trong `decisions`; lệnh tay vẫn có hiệu lực tức thời.
 
-`world/map` là màn hình bản đồ thiên hạ. Các đội hình tối đa ba võ giả hoặc ba tu sĩ được chọn tự động ở mỗi kỳ advance; những cuộc gặp gần đây được giữ lại để đọc lại trong màn hình và biên niên.
+`world/map` là màn hình bản đồ thiên hạ. Mặc định bản đồ dùng Three.js để dựng địa hình low-poly, vùng đất, võ gia, tiên gia, tín hiệu encounter, sương và linh khí với ánh sáng động; kéo để xoay, cuộn để zoom và chọn marker để xem vùng. Nút **Bản đồ 2D** luôn còn sẵn, đồng thời tự trở thành fallback khi WebGL không khả dụng. Các đội hình tối đa ba võ giả hoặc ba tu sĩ được chọn tự động ở mỗi kỳ advance; những cuộc gặp gần đây được giữ lại để đọc lại trong màn hình và biên niên.
+
+## Nhập thân và Nhân sinh
+
+Từ hồ sơ một tộc nhân còn sống từ 12 tuổi, chọn **Nhập thân nhân vật này** để mở route `/life`. Thời gian chuyển sang đơn vị ngày; người chơi có thể làm việc, luyện võ, tĩnh tu, giao tế, điều tra, tĩnh dưỡng hoặc du hành giữa năm vùng. Hành động có thể hủy trước khi hoàn thành mà không nhận thưởng.
+
+Biến cố cá nhân sẽ dừng advance và chờ lựa chọn: luận võ, tranh chấp trong tộc, mối hàng, sơn tặc, linh khí và ẩn y. Kết quả được ghi vào nhật ký nhân sinh; discovery thế lực cũng nối vào world encounters và biên niên. Khi nhập thân, Toàn quyền vẫn quản lý phần còn lại của gia tộc nhưng không ghi đè nghề/nhiệm vụ hoặc tự cử nhân vật đang điều khiển đi hoạt động khác. Save cũ tự tạo perspective state bằng RNG stream riêng.
+
+Màn `/life` có thêm tiểu cảnh Three.js theo vùng: địa hình, nhà, đường, ao, nhân vật và hào quang hành động. Màu nhân vật/linh khí phản ánh người tu tiên và hành động hiện tại; ánh sáng, sương và hạt khí chuyển động theo thiên lịch. Cảnh 3D là lớp trình bày nên không làm thay đổi RNG hoặc kết quả simulation, tôn trọng `prefers-reduced-motion` và có fallback văn bản khi WebGL bị tắt.
 
 ## Run
 
@@ -82,7 +91,7 @@ npm run web:dev
 npm run web:build
 ```
 
-Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON v13, annual analytics và genealogy SVG có fallback văn bản. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
+Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON v13, annual analytics, genealogy SVG và Three.js có fallback. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
 
 Để thử luật chơi trực tiếp trong terminal:
 

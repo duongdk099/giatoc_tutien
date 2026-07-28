@@ -3,6 +3,96 @@ import { autonomousProjectPlan, compactAdvanceEvents, createGame, execute, loadS
 import { characterId, type DomainEvent, type IntelId } from "../../domain-common/src/index.js";
 
 describe("simulation core", () => {
+  it("lets the player enter a clan member and complete a personal action by day", () => {
+    const id = characterId("duc-binh");
+    let state = execute(createGame("personal-action"), { type: "ENTER_CHARACTER", characterId: id }).state;
+    expect(state.perspective).toMatchObject({ mode: "character", controlledCharacterId: id, locationId: "nam-son" });
+    const before = state.characters[id].skills.martialArts;
+    state = execute(state, { type: "START_PERSONAL_ACTION", action: "martial_training" }).state;
+    const result = execute(state, { type: "ADVANCE_DAYS", days: 7 });
+    expect(result.success).toBe(true);
+    expect(result.state.perspective.action).toBeUndefined();
+    expect(result.state.characters[id].skills.martialArts).toBeGreaterThan(before);
+    expect(result.state.perspective.journal.some(item => item.characterId === id && item.title === "Hoàn thành hành động")).toBe(true);
+  });
+
+  it("pauses day advance for a personal choice and resolves it deterministically", () => {
+    const id = characterId("duc-binh");
+    let state = execute(createGame("personal-event"), { type: "ENTER_CHARACTER", characterId: id }).state;
+    state.perspective.rng.internalState = [1];
+    state = execute(state, { type: "START_PERSONAL_ACTION", action: "socialize" }).state;
+    const advanced = execute(state, { type: "ADVANCE_DAYS", days: 30 });
+    expect(advanced.state.clock.totalDays).toBe(5);
+    expect(advanced.state.perspective.pendingEvent?.kind).toBe("clan_dispute");
+    expect(execute(advanced.state, { type: "ADVANCE_DAYS", days: 1 })).toMatchObject({ success: false, errors: [{ code: "PERSONAL_EVENT_PENDING" }] });
+    const resolved = execute(advanced.state, { type: "RESPOND_PERSONAL_EVENT", choiceId: "mediate" });
+    expect(resolved.success).toBe(true);
+    expect(resolved.state.perspective.pendingEvent).toBeUndefined();
+    expect(resolved.emittedEvents.some(item => item.type === "PERSONAL_EVENT_RESOLVED")).toBe(true);
+  });
+
+  it("prevents Full Autonomy from overwriting the controlled member", () => {
+    const id = characterId("duc-binh");
+    let state = execute(createGame("personal-autonomy"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    state = execute(state, { type: "ENTER_CHARACTER", characterId: id }).state;
+    state = execute(state, { type: "SET_OCCUPATION", characterId: id, occupation: "trader" }).state;
+    const advanced = execute(state, { type: "ADVANCE_DAYS", days: 90 }); state = advanced.state;
+    expect(state.characters[id].occupation).toBe("trader");
+    expect(state.characters[id].martialTrainingArtId).toBeUndefined();
+    expect(state.characters[id].bodyTraining).toBeUndefined();
+    expect(advanced.emittedEvents.some(item => item.payload.characterId === id && item.type === "FOOD_SOLD")).toBe(false);
+  });
+
+  it("travels between world regions and returns safely to family view", () => {
+    const id = characterId("duc-binh");
+    let state = execute(createGame("personal-travel"), { type: "ENTER_CHARACTER", characterId: id }).state;
+    state.perspective.rng.internalState = [0x7fffffff];
+    state = execute(state, { type: "START_PERSONAL_ACTION", action: "travel", targetRegionId: "thanh-ha" }).state;
+    state = execute(state, { type: "ADVANCE_DAYS", days: 7 }).state;
+    if (state.perspective.pendingEvent) state = execute(state, { type: "RESPOND_PERSONAL_EVENT", choiceId: state.perspective.pendingEvent.choices.at(-1)!.id }).state;
+    expect(state.perspective.locationId).toBe("thanh-ha");
+    const left = execute(state, { type: "LEAVE_CHARACTER" });
+    expect(left.state.perspective.mode).toBe("family");
+    expect(left.state.characters[id].metadata.personalLocationId).toBe("thanh-ha");
+  });
+
+  it("allows a controlled cultivator to spend spirit food on focused training", () => {
+    const id = characterId("duc-binh");
+    let state = createGame("personal-cultivation");
+    state.characters[id].spiritualAptitude = "medium";
+    state.characters[id].spiritualAptitudeRevealed = true;
+    state.characters[id].cultivation = { realm: "qi_sensing", layer: 0, progress: 0, duty: "cultivate", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    state.families[state.playerFamilyId].spiritFood = 20;
+    state = execute(state, { type: "ENTER_CHARACTER", characterId: id }).state;
+    state.perspective.rng.internalState = [0x7fffffff];
+    state = execute(state, { type: "START_PERSONAL_ACTION", action: "cultivate" }).state;
+    state = execute(state, { type: "ADVANCE_DAYS", days: 7 }).state;
+    expect(state.characters[id].cultivation?.progress).toBeGreaterThan(0);
+    expect(state.families[state.playerFamilyId].spiritFood).toBeLessThan(20);
+    expect(state.characters[id].cultivation?.duty).toBe("cultivate");
+  });
+
+  it("can cancel an unfinished personal action without granting its reward", () => {
+    const id = characterId("duc-binh");
+    let state = execute(createGame("personal-cancel"), { type: "ENTER_CHARACTER", characterId: id }).state;
+    const martial = state.characters[id].skills.martialArts;
+    state = execute(state, { type: "START_PERSONAL_ACTION", action: "martial_training" }).state;
+    state = execute(state, { type: "ADVANCE_DAYS", days: 2 }).state;
+    const cancelled = execute(state, { type: "CANCEL_PERSONAL_ACTION" });
+    expect(cancelled.success).toBe(true);
+    expect(cancelled.state.perspective.action).toBeUndefined();
+    expect(cancelled.state.characters[id].skills.martialArts).toBe(martial);
+    expect(execute(cancelled.state, { type: "LEAVE_CHARACTER" }).success).toBe(true);
+  });
+
+  it("round-trips an active character perspective through JSON save", () => {
+    const id = characterId("duc-binh");
+    let state = execute(createGame("personal-save"), { type: "ENTER_CHARACTER", characterId: id }).state;
+    state = execute(state, { type: "START_PERSONAL_ACTION", action: "investigate" }).state;
+    state = execute(state, { type: "ADVANCE_DAYS", days: 3 }).state;
+    expect(loadSave(serializeSave(state))).toEqual(state);
+  });
+
   it("starts with a broad map but keeps immortal clans hidden", () => {
     const state = createGame("world-map-seed");
     const factions = Object.values(state.world.factions);
@@ -85,9 +175,12 @@ describe("simulation core", () => {
   it("backfills the world map when loading a pre-map save", () => {
     const state = createGame("world-migration");
     delete (state as Partial<typeof state>).world;
+    delete (state as Partial<typeof state>).perspective;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 13, gameVersion: "0.13.0", state }));
     expect(loaded.world.regions).toHaveLength(5);
     expect(loaded.meta.enabledModules).toContain("world");
+    expect(loaded.perspective).toMatchObject({ mode: "family", locationId: "nam-son", journal: [] });
+    expect(loaded.meta.enabledModules).toContain("perspective");
     expect(Object.values(loaded.world.factions).filter(faction => faction.kind === "immortal_clan" && faction.discovered)).toHaveLength(0);
   });
 

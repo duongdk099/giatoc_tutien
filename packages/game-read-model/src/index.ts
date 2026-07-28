@@ -1,5 +1,5 @@
 import type {
-  CharacterId, CharacterState, CultivationDuty, FamilyAnnualSnapshot, FamilyProjectId, GameCommand, GameState, MartialRank, Occupation,
+  CharacterId, CharacterState, CultivationDuty, FamilyAnnualSnapshot, FamilyProjectId, GameCommand, GameState, MartialRank, Occupation, PersonalActionType,
 } from "../../domain-common/src/index.js";
 import {
   autonomousProjectPlan, cultivationBreakthroughQuote, cultivationInitiationQuote, familyProjectQuote,
@@ -25,6 +25,11 @@ export const OCCUPATION_NAMES: Record<Occupation, string> = {
 export const DUTY_NAMES: Record<CultivationDuty, string> = {
   cultivate: "Chuyên tu", guard: "Trấn thủ", teach: "Truyền pháp", spirit_farming: "Chăm linh điền",
   sect_service: "Phụng sự tông môn", conceal: "Ẩn khí",
+};
+
+export const PERSONAL_ACTION_NAMES: Record<PersonalActionType, string> = {
+  work: "Chuyên tâm làm việc", martial_training: "Khổ luyện võ đạo", cultivate: "Tĩnh tu",
+  socialize: "Giao tế", investigate: "Điều tra", travel: "Du hành", rest: "Tĩnh dưỡng",
 };
 
 export const PROJECT_NAMES: Record<FamilyProjectId, string> = {
@@ -431,6 +436,41 @@ export function selectWorldMap(state: GameState) {
     immortalCount: immortal.length,
     recentEncounters: world.encounters.slice(-12).reverse(),
     nextImmortalHint: immortal.length ? "Linh khí đã có đường lần theo; các tiên gia khác sẽ dần lộ diện." : "Tiên gia ẩn rất sâu; có tu sĩ, đạo hạnh và visibility mới giúp nhìn thấy họ.",
+  };
+}
+
+export function selectPersonalLife(state: GameState) {
+  const perspective = state.perspective;
+  const person = perspective.controlledCharacterId ? state.characters[perspective.controlledCharacterId] : undefined;
+  if (perspective.mode !== "character" || !person) return undefined;
+  const region = state.world.regions.find(item => item.id === perspective.locationId) ?? state.world.regions[0]!;
+  const busy = Boolean(perspective.action || perspective.pendingEvent);
+  const cultivationQuote = cultivationBreakthroughQuote(state, person.id);
+  const definitions: Array<{ type: Exclude<PersonalActionType, "travel">; days: number; description: string }> = [
+    { type: "work", days: 7, description: "Tự mình hoàn thành bổn phận, tạo tài nguyên và công đức." },
+    { type: "martial_training", days: 7, description: "Tăng Võ và Sức; dành cho người chưa nhập tiên đạo." },
+    { type: "cultivate", days: 7, description: "Tiêu linh thực để tăng tiến độ tu luyện cá nhân." },
+    { type: "socialize", days: 5, description: "Gặp gỡ tộc nhân và người địa phương, vun bồi danh tiếng." },
+    { type: "investigate", days: 10, description: "Thu thập thông tin và có thể phát hiện thế lực mới." },
+    { type: "rest", days: 7, description: "Giảm thương bệnh và hồi phục độ ổn định tiên đạo." },
+  ];
+  const actions = definitions.map(item => {
+    const unavailable = item.type === "martial_training" && person.cultivation ? "Tu sĩ dùng hành động Tĩnh tu."
+      : item.type === "cultivate" && !person.cultivation ? "Nhân vật chưa nhập tiên đạo."
+        : item.type === "cultivate" && (person.cultivation?.breakthrough || person.cultivation?.daoInjuryMonths || (person.cultivation?.stability ?? 100) < 50) ? "Đang phá cảnh, bất ổn hoặc chịu đạo thương."
+          : item.type === "cultivate" && (!cultivationQuote.target || cultivationQuote.blockCode === "aptitude_ceiling") ? "Đã đạt trần tu luyện hiện tại."
+          : item.type === "cultivate" && state.families[state.playerFamilyId].spiritFood < 1 ? "Gia tộc không còn linh thực."
+          : busy ? "Đang có hành động hoặc biến cố chưa hoàn tất." : undefined;
+    return { ...item, label: PERSONAL_ACTION_NAMES[item.type], enabled: !unavailable, blockedReason: unavailable };
+  });
+  return {
+    person, region, action: perspective.action, pendingEvent: perspective.pendingEvent,
+    actions,
+    travelRegions: state.world.regions.filter(item => item.id !== region.id).map(item => ({
+      ...item, days: 3 + item.danger * 2, enabled: !busy, blockedReason: busy ? "Đang có hành động hoặc biến cố chưa hoàn tất." : undefined,
+    })),
+    journal: perspective.journal.filter(item => item.characterId === person.id).slice(-20).reverse(),
+    canLeave: !busy,
   };
 }
 

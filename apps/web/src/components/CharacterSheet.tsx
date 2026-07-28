@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Briefcase, Dna, Shield, Sparkles, UserRound, X } from "lucide-react";
+import { Briefcase, Dna, Footprints, Shield, Sparkles, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { CharacterId, CultivationDuty, Occupation } from "../../../../packages/domain-common/src/index.js";
@@ -22,6 +22,11 @@ export function CharacterSheet({ id }: { id: CharacterId }) {
   const { person, parents, spouses, children, benefits, breakthrough } = profile;
   const close = () => navigate("/clan/members");
   const busy = status === "running" || status === "cancelling";
+  const enterLife = async () => {
+    if (state.perspective.mode === "character" && state.perspective.controlledCharacterId === id) { navigate("/life"); return; }
+    const result = await run({ type: "ENTER_CHARACTER", characterId: id });
+    if (result?.state.perspective.controlledCharacterId === id) navigate("/life");
+  };
   return <Dialog.Root open onOpenChange={open => !open && close()}>
     <Dialog.Portal>
       <Dialog.Overlay className="dialog-overlay" />
@@ -32,6 +37,9 @@ export function CharacterSheet({ id }: { id: CharacterId }) {
           <div><small>{person.householdRole === "servant" ? "Nhân sự thuê" : `Đời thứ ${person.identity.generation}`}</small><Dialog.Title>{nameOf(person)}</Dialog.Title><p>{profile.age} tuổi · {person.identity.gender === "male" ? "Nam" : "Nữ"} · ID {person.id}</p></div>
         </header>
         <div className="sheet-metrics"><Metric label="Trí" value={format(person.attributes.intelligence, 0)} /><Metric label="Sức" value={format(person.attributes.health, 0)} /><Metric label="Võ" value={format(person.skills.martialArts, 0)} /></div>
+        <Button variant="secondary" icon={<Footprints />} disabled={busy || person.householdRole !== "clan_member" || profile.age < 12 || Boolean(state.perspective.action || state.perspective.pendingEvent)} onClick={() => void enterLife()}>
+          {state.perspective.controlledCharacterId === id ? "Trở lại Nhân sinh" : "Nhập thân nhân vật này"}
+        </Button>
         <Tabs.Root defaultValue="summary" className="sheet-tabs">
           <Tabs.List aria-label="Nội dung hồ sơ"><Tabs.Trigger value="summary">Tổng quan</Tabs.Trigger><Tabs.Trigger value="work">Công việc</Tabs.Trigger><Tabs.Trigger value="relations">Quan hệ</Tabs.Trigger><Tabs.Trigger value="history">Lịch sử</Tabs.Trigger></Tabs.List>
           <Tabs.Content value="summary">

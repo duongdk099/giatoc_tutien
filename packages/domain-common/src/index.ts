@@ -410,6 +410,53 @@ export interface WorldState {
   rng: RandomState;
 }
 
+export type PersonalActionType = "work" | "martial_training" | "cultivate" | "socialize" | "investigate" | "travel" | "rest";
+export type PersonalEventKind = "martial_challenge" | "clan_dispute" | "merchant_offer" | "bandit_road" | "spirit_trace" | "hidden_healer";
+
+export interface PersonalActionState {
+  type: PersonalActionType;
+  startedAtDay: number;
+  remainingDays: number;
+  totalDays: number;
+  targetRegionId?: string;
+}
+
+export interface PersonalEventChoice {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface PendingPersonalEvent {
+  id: string;
+  kind: PersonalEventKind;
+  title: string;
+  description: string;
+  characterId: CharacterId;
+  regionId: string;
+  createdAtDay: number;
+  choices: PersonalEventChoice[];
+}
+
+export interface PersonalJournalEntry {
+  id: string;
+  day: number;
+  characterId: CharacterId;
+  title: string;
+  description: string;
+  outcome: "positive" | "neutral" | "negative";
+}
+
+export interface PlayerPerspectiveState {
+  mode: "family" | "character";
+  controlledCharacterId?: CharacterId;
+  locationId: string;
+  action?: PersonalActionState;
+  pendingEvent?: PendingPersonalEvent;
+  journal: PersonalJournalEntry[];
+  rng: RandomState;
+}
+
 export interface GameState {
   meta: GameMetaState;
   clock: GameClockState;
@@ -424,6 +471,7 @@ export interface GameState {
   immortalIntels: Record<IntelId, ImmortalIntelState>;
   immortalInvestigations: ImmortalInvestigationState[];
   world: WorldState;
+  perspective: PlayerPerspectiveState;
   gameOver?: { reason: "extinct"; month: number };
 }
 
@@ -441,6 +489,11 @@ export type DomainEvent = BaseDomainEvent & {
 export type GameCommand =
   | { type: "ADVANCE_TIME"; months: number }
   | { type: "ADVANCE_DAYS"; days: number }
+  | { type: "ENTER_CHARACTER"; characterId: CharacterId }
+  | { type: "LEAVE_CHARACTER" }
+  | { type: "START_PERSONAL_ACTION"; action: PersonalActionType; targetRegionId?: string }
+  | { type: "CANCEL_PERSONAL_ACTION" }
+  | { type: "RESPOND_PERSONAL_EVENT"; choiceId: string }
   | { type: "SET_OCCUPATION"; characterId: CharacterId; occupation?: Occupation }
   | { type: "SET_ALL_OCCUPATIONS"; occupation: "farmer" | "trader" }
   | { type: "SET_STEWARD_AUTOMATION"; enabled: boolean }

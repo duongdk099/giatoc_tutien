@@ -67,6 +67,32 @@ describe("web UI v2", () => {
     expect(screen.getByRole("tab", { name: "Quan hệ" })).toBeTruthy();
   });
 
+  it("enters character perspective and renders personal actions", async () => {
+    window.history.pushState({}, "", "/clan/members/duc-binh");
+    render(<App />);
+    await screen.findByRole("dialog");
+    const enter = screen.getByRole("button", { name: "Nhập thân nhân vật này" });
+    await waitFor(() => expect(enter.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(enter);
+    await waitFor(() => expect(window.location.pathname).toBe("/life"));
+    expect(await screen.findByRole("heading", { name: "Phạm Đức Bình", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Tiểu cảnh 3D tại Nam Sơn" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Chọn việc muốn làm" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Khổ luyện võ đạo/ })).toBeTruthy();
+    expect(screen.getByText(/quản gia không tự đổi việc/i)).toBeTruthy();
+  });
+
+  it("renders the 3D world route with a WebGL fallback and keeps the 2D map available", async () => {
+    window.history.pushState({}, "", "/world/map");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Bản đồ thế lực", level: 1 })).toBeTruthy();
+    const scene = await screen.findByRole("img", { name: "Bản đồ 3D các vùng đất và thế lực" });
+    expect(scene.textContent).toMatch(/WebGL chưa khả dụng/);
+    fireEvent.click(screen.getByRole("button", { name: "Bản đồ 2D" }));
+    expect(screen.getByRole("button", { name: /Nam Sơn/ })).toBeTruthy();
+    expect(screen.getAllByText(/Nguy hiểm 2\/5 · Phồn thịnh 3\/5/).length).toBeGreaterThan(0);
+  });
+
   it("renders the analytics route from saved annual snapshots", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Phạm gia" });

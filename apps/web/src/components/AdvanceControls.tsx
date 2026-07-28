@@ -10,6 +10,27 @@ export function AdvanceControls() {
   const [previewMonths, setPreviewMonths] = useState<number>();
   if (!state) return null;
   const busy = status === "running" || status === "cancelling";
+  if (state.perspective.mode === "character") {
+    const pending = Boolean(state.perspective.pendingEvent);
+    const remaining = state.perspective.action?.remainingDays;
+    const requestDays = (days: number) => void run({ type: "ADVANCE_DAYS", days });
+    return <div className="advance-controls advance-controls--personal" aria-label="Điều khiển thời gian nhân vật">
+      {busy ? <div className="advance-progress" aria-live="polite"><LoaderCircle className="spin" /><span>Đang xử lý ngày…</span></div> : <>
+        <Button icon={<CalendarClock />} disabled={Boolean(state.gameOver) || pending} onClick={() => requestDays(1)}>1 ngày</Button>
+        <Button variant="secondary" disabled={Boolean(state.gameOver) || pending} onClick={() => requestDays(remaining ?? 7)}>{remaining ? "Tới khi xong" : "7 ngày"}</Button>
+        <details className="advance-more">
+          <summary aria-label="Mở lựa chọn số ngày"><ChevronDown /></summary>
+          <div className="advance-menu">
+            {pending && <small className="danger-text">Hãy giải quyết biến cố cá nhân trước.</small>}
+            <Field label="Tùy chọn (ngày)" hint="Từ 1 đến 360 ngày">
+              <input type="number" min={1} max={360} value={custom} onChange={event => setCustom(Math.max(1, Math.min(360, Number(event.target.value))))} />
+            </Field>
+            <Button disabled={pending} onClick={() => requestDays(custom)}>Tiến theo ngày</Button>
+          </div>
+        </details>
+      </>}
+    </div>;
+  }
   const request = (months: number) => {
     const quote = quoteAdvance(state, months);
     if (quote.confirmationKind === "risk") setPreviewMonths(months);

@@ -97,11 +97,11 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Terminal UX phase 1 hoàn thành: dashboard có cảnh báo, `tasks`, màn `economy`/`work`/`contribution`/`martial-arts`, alias lệnh ngắn và báo cáo advance được gộp theo farm/trade thay vì spam từng nhân vật.
 - Phase F: Võ hội 180 ngày tự tham dự mỗi 5 năm khi có Hào Kiệt và tiền dư, tạo danh vọng/địch luyện cho tối đa 3 võ giả. Chi tộc tự lập theo dân số lớn và ngân quỹ; mỗi chi tộc tốn 12% dư + công đức, vĩnh viễn thêm 30 housing và 8% farm (tối đa 5).
 - Phase G: Hành tẩu giang hồ 90 ngày là hoạt động vui và an toàn: Trừ phỉ/Hộ tống/Tranh bá tự chọn theo morality/đường lối, đổi tiền và võ lực lấy tiền, danh vọng và địch luyện. Đại yến tế tổ mỗi 5 năm chi 5% tiền dư, tăng prestige/reputation và phúc khí hôn phối/hậu bối 24 tháng.
-- Save schema hiện là v13/game v0.13.0; save v1–v12 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự, baseline annual analytics và world map deterministic từ seed tại thời điểm migrate.
+- Save schema hiện là v13/game v0.13.0; save v1–v12 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự, baseline annual analytics, world map và player perspective deterministic từ seed tại thời điểm migrate.
 - Quản gia Full Governance: đội Võ bị có nhiệm vụ `cultivator` riêng, không bị giả làm farmer/trader; trader bị giới hạn quota sau food, học viện, y tế và nghề chuyên môn. Đầu tư Academy/Clinic, hạ tầng kinh tế và võ đạo đều theo trần quy mô hiện tại, thay vì cố hoàn thiện công trình khi gia tộc còn nhỏ.
-- Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, bản đồ Thiên hạ, công trình/nghiên cứu, timeline/báo cáo/analytics. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
+- Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, bản đồ Thiên hạ Three.js/2D, tiểu cảnh Nhân sinh Three.js, công trình/nghiên cứu, timeline/báo cáo/analytics. Cảnh 3D có orbit/zoom, marker faction/encounter, sương, linh khí, ánh sáng động, reduced-motion và fallback khi WebGL không có. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
 - UI hiển thị payoff hiện tại của từng tu sĩ theo cảnh giới và duty, gồm sức mạnh bảo hộ, thọ nguyên cộng thêm, nhu cầu linh thực, suất dạy và thu nhập. Tiên đạo có lộ trình năm bước, nút tiếp xúc cơ hội đã xác thực, hai lựa chọn khai linh với chi phí/lý do khóa riêng và thông tin phá cảnh chính xác. Công trình hiển thị quỹ an toàn, vốn dư, lượt xây, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do Toàn quyền bỏ qua. Autosave trình duyệt dùng save schema v13; người chơi có thể import/export JSON, migrate save v12 và tạo run mới bằng seed.
-- Kiểm tra integration: có 125 unit test, gồm read-model UI/world map, migration save cũ chưa có world state, độ hiếm tiên gia trước khi có tu sĩ, encounter võ/tiên dài hạn, điều tra/xác thực intel, từng loại cơ duyên, trần linh căn, khóa Linh điền theo Favor/cảnh giới, kinh tế Võ sư/tiên vụ, trần tuyển võ khách, lương hợp đồng, fallback công trình/nghiên cứu của Toàn quyền, determinism giữa một advance dài và nhiều advance ngắn, cùng hồi quy nén event không tràn call stack.
+- Kiểm tra integration: có 137 unit test, gồm scene builder Three.js không cần renderer, WebGL fallback/2D switch, read-model/UI Nhân sinh, enter/leave/cancel perspective, personal event blocking/choice, du hành, tĩnh tu, bảo vệ người điều khiển khỏi Toàn quyền, migration save cũ, world map, độ hiếm tiên gia, encounter võ/tiên dài hạn, điều tra/xác thực intel, từng loại cơ duyên, trần linh căn, kinh tế Võ sư/tiên vụ, determinism và hồi quy nén event.
 - Full governance có chế độ phục hồi nhân khẩu sau năm đầu nếu còn dưới 15 người: chuyển Sinh tồn, tích/mua kho 18 tháng, tăng nhẹ hôn phối và sinh sản, ngừng chi võ bị/nghiên cứu; test hồi quy bảo đảm không bán kho về ngưỡng cũ hoặc đốt tiền trong lúc khẩn cấp.
 - Bộ số liệu soak cũ trước cân bằng Full Governance không còn là mốc hiện hành: Toàn quyền nay chủ đích giữ dân số nhỏ và bền vững (mốc 20 → tối đa 45), nên không dùng các run dân số hàng trăm để đánh giá bản build này.
 - Run kiểm chứng Toàn quyền 100 năm `normal-001`: 40 người sống (dưới trần 45), 5.512,1 tiền, kho lương 23,6 tháng, 48 linh thực, Linh điền cấp 1 và một tu sĩ Dẫn Khí còn sống. Tiên lộ đã mở qua sứ giả Thanh Vân môn; tiến độ này xác nhận đường tiên bắt đầu được nhưng không tự phình thành Linh điền cấp 5 hay dân số vô hạn trong một thế kỷ.
@@ -131,7 +131,7 @@ Các nội dung sau **có trong plan nhưng chưa được code**:
 
 ### Kết luận chính xác
 
-Project hiện là **MVP chơi được qua terminal và Web UI v2**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo, vertical slice tiên duyên–tu luyện, world map/faction encounter, genealogy và analytics đã tạo thành loop nối tiếp tới Trúc Cơ. Nó chưa là game hoàn chỉnh; phần tiếp theo là event choice phong phú hơn, thế lực có kinh tế/xung đột riêng, kinh tế sau Trúc Cơ và English parity.
+Project hiện là **MVP chơi được qua terminal và Web UI v2**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo, vertical slice tiên duyên–tu luyện, world map/faction encounter, góc nhìn nhập thân, genealogy và analytics đã tạo thành loop nối tiếp tới Trúc Cơ. Nó chưa là game hoàn chỉnh; phần tiếp theo là event choice cá nhân phong phú hơn, quan hệ riêng giữa nhân vật, thế lực có kinh tế/xung đột riêng, kinh tế sau Trúc Cơ và English parity.
 
 ---
 
@@ -374,16 +374,18 @@ Mỗi entry có tháng, title, description, character liên quan và importance 
 
 ### Test đang có
 
-- 125 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, world simulation và read-model UI.
-- Có hồi quy cho world-map migration, độ hiếm tiên gia trước khi Phạm gia có tu sĩ, encounter võ/tiên dài hạn, guardian deficit, payoff tu sĩ Luyện Khí tầng 4, sức chứa Housing gồm chi tộc, việc xóa nghề phàm bị lưu thừa trên tu sĩ, trần linh căn, điều kiện Linh điền và việc chia nhỏ `advance` không được đổi kết quả mô phỏng.
+- 137 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, world/perspective simulation, Three.js scene builder và read-model UI.
+- Có hồi quy cho nhập/thoát/hủy nhập thân, personal event blocking/choice, du hành, tĩnh tu, bảo vệ nhân vật khỏi automation, world-map migration, độ hiếm tiên gia, encounter võ/tiên dài hạn, guardian deficit, trần linh căn, điều kiện Linh điền và việc chia nhỏ `advance` không được đổi kết quả mô phỏng.
 - Có soak/benchmark dài hạn và hồi quy nén hàng trăm nghìn event.
 
 ### Đã xác minh gần nhất
 
 ```text
 npm run typecheck  → pass
-npm test           → 125/125 test pass
+npm test           → 137/137 test pass
 npm run build      → pass
+Sites smoke        → pass
+custom Three.js audit, 3 seed × 15 thập kỷ + đủ 7 action diorama → 66 scene pass
 custom 8-seed audit, advance 120 tháng/lần tới năm 151 → pass (7/8 seed sống tới mốc; audit03 tuyệt tự năm 109)
 ```
 

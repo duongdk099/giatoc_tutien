@@ -177,6 +177,16 @@ input, select { width: 100%; min-height: 42px; padding: 0 11px; border: 1px soli
 .game-stage__hud { position: absolute; right: 14px; bottom: 14px; left: 14px; display: flex; flex-wrap: wrap; gap: 7px; pointer-events: none; }
 .game-stage__hud span { display: inline-flex; align-items: baseline; gap: 5px; padding: 7px 10px; border: 1px solid rgb(255 255 255 / 10%); border-radius: 999px; color: #c7cfce; background: rgb(7 11 15 / 76%); backdrop-filter: blur(10px); font-size: 10px; }
 .game-stage__hud b { color: #f0d08a; font-size: 13px; }
+.scene-interactive { display: grid; gap: 10px; }
+.scene-action-tray { position: relative; z-index: 3; display: grid; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid rgb(255 255 255 / 10%); background: linear-gradient(180deg, rgb(7 11 15 / 90%), rgb(7 11 15 / 96%)); }
+.scene-action-tray__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; color: #f0d08a; font-size: 11px; }
+.scene-action-tray__title span { color: #aeb9b6; font-size: 10px; }
+.scene-action-tray__buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+.scene-action { display: grid; gap: 3px; min-width: 132px; padding: 8px 10px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 7px; color: #d9dedc; background: rgb(22 35 42 / 86%); text-align: left; cursor: pointer; }
+.scene-action:hover:not(:disabled), .scene-action:focus-visible { border-color: rgb(73 197 182 / 70%); background: rgb(29 58 58 / 92%); outline: none; }
+.scene-action:disabled { cursor: not-allowed; opacity: .45; }
+.scene-action b { color: #f1f4f1; font-size: 11px; }
+.scene-action small { color: #aeb9b6; font-size: 10px; line-height: 1.35; }
 .world-map-selection { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 10px; padding: 11px 12px; border: 1px solid var(--jade-soft); border-radius: var(--radius-sm); background: rgb(73 197 182 / 7%); }
 .world-map-selection > svg { color: var(--jade); }
 .world-map-selection > div { display: grid; gap: 3px; }
@@ -263,6 +273,7 @@ input, select { width: 100%; min-height: 42px; padding: 0 11px; border: 1px soli
   .game-stage .three-scene canvas { height: 360px; }
   .game-stage__hud { right: 9px; bottom: 9px; left: 9px; }
   .game-stage__hud span { padding: 5px 8px; }
+  .scene-action { min-width: 0; flex: 1 1 130px; }
   .personal-life .three-scene, .personal-life .three-fallback { min-height: 290px; }
   .personal-life .three-scene canvas { height: 290px; }
   .world-region { width: 43%; padding: 9px; font-size: 11px; }

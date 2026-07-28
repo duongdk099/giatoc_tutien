@@ -101,6 +101,7 @@ describe("Three.js scene builders", () => {
       action: "martial_training",
       features: ["diorama", "day-night", "action-aura", "moving-npcs", "regional-market", "ambient-particles"],
     });
+    expect(built.interactive.length).toBeGreaterThan(20);
     built.animate(7.25);
     expectFiniteTransforms(built.scene);
   });

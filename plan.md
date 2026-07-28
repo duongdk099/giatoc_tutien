@@ -2102,11 +2102,11 @@ Lớp này đã được mở rộng thành game presentation trên năm màn:
 * Thiên hạ nối năm vùng bằng thương lộ với các đội di chuyển; faction, encounter và vùng đều có thể chọn.
 * Nhân sinh có cây, chợ và NPC địa phương; nhân vật đổi animation theo đủ bảy action cá nhân.
 
-Đại bản doanh, võ trường và tiên cảnh hỗ trợ object picking để HUD nêu tên/chức năng của công trình hoặc thực thể được chọn. Mọi cảnh có thể mở toàn màn hình để chơi/quan sát. Một route chỉ dựng một renderer; lượng NPC/particle/geometry đều có trần để population lớn không biến thành số object vô hạn.
+Đại bản doanh, võ trường, tiên cảnh và nhập thế hỗ trợ object picking để HUD nêu tên/chức năng của công trình hoặc thực thể được chọn, sau đó mở action tray nối vào command thật: nâng công trình/đổi chiến lược, phá cảnh/tìm bí kíp, đổi duty/bế quan, hoặc chọn hành động nhân sinh theo vật thể. Mọi cảnh có thể mở toàn màn hình để chơi/quan sát. Một route chỉ dựng một renderer; lượng NPC/particle/geometry đều có trần để population lớn không biến thành số object vô hạn.
 
 Three.js chỉ nhận world/perspective read-model, không ghi vào `GameState`, không dùng RNG simulation và không ảnh hưởng determinism. Route vẫn lazy-load theo Vite; renderer giới hạn pixel ratio, dọn geometry/material/frame khi unmount, tôn trọng `prefers-reduced-motion`, xử lý context loss và hiện fallback khi WebGL không khả dụng. Scene builder có thể test trong Node mà không cần GPU; UI integration kiểm tra cả fallback và công tắc 2D.
 
-Đây là 3D quan sát/tương tác bản đồ, chưa phải action game: nhân vật trong tiểu cảnh chưa có collision, inventory 3D, chiến đấu real-time hay hệ thống animation model GLTF.
+Đây là 3D tương tác theo nhịp simulation: chưa có collision, inventory 3D, chiến đấu real-time hay hệ thống animation model GLTF, nhưng các click trong cảnh đã phát lệnh thật và cập nhật lại state/animation.
 
 ---
 

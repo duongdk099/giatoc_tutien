@@ -91,6 +91,8 @@ describe("web UI v2", () => {
     expect(await screen.findByRole("img", { name: "Tiểu cảnh 3D tại Nam Sơn" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Chọn việc muốn làm" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Khổ luyện võ đạo/ })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Làm việc/ })[0]);
+    expect(await screen.findByRole("button", { name: "Hủy" })).toBeTruthy();
     expect(screen.getByText(/quản gia không tự đổi việc/i)).toBeTruthy();
   });
 

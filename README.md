@@ -70,9 +70,9 @@ build-spirit-field
 
 Three.js hiện là lớp game presentation xuyên các màn chính, không còn chỉ là một map minh họa; mọi cảnh hỗ trợ kéo xoay, zoom, chọn vật thể và toàn màn hình:
 
-- Tổng quan dựng đại bản doanh sống: số nhà, ruộng, học viện, võ trường, linh điền và thương đội bám theo project/state thật; tộc nhân, võ giả, tu sĩ và xe hàng di chuyển liên tục.
-- Võ đạo dựng lôi đài, hai võ giả đối luyện, khán giả, mộc nhân và combat sparks; quy mô phản ánh số võ giả, Võ đường, Võ trường, danh tiếng và số người đang lịch luyện.
-- Tiên đạo dựng phù đảo, tụ linh trận, trận nhãn, linh thạch, tu sĩ vận công và ngoại áp; độ mở khóa, cấp linh điền, visibility cùng guardian deficit trực tiếp thay đổi scene.
+- Tổng quan dựng đại bản doanh sống: số nhà, ruộng, học viện, võ trường, linh điền và thương đội bám theo project/state thật; tộc nhân, võ giả, tu sĩ và xe hàng di chuyển liên tục. Click Tộc đường để đổi đường lối, click công trình để nâng cấp trực tiếp.
+- Võ đạo dựng lôi đài, hai võ giả đối luyện, khán giả, mộc nhân và combat sparks; quy mô phản ánh số võ giả, Võ đường, Võ trường, danh tiếng và số người đang lịch luyện. Click võ giả để phá cảnh/tìm bí kíp, click lôi đài hoặc mộc nhân để đầu tư võ đường và nghiên cứu.
+- Tiên đạo dựng phù đảo, tụ linh trận, trận nhãn, linh thạch, tu sĩ vận công và ngoại áp; độ mở khóa, cấp linh điền, visibility cùng guardian deficit trực tiếp thay đổi scene. Click trận nhãn hoặc tu sĩ để mở linh điền, đổi nhiệm vụ trấn thủ/linh điền hoặc bế quan phá cảnh.
 - Bản đồ có đường giao thương và các đội di chuyển giữa vùng. Các công trình, nhân vật, trận nhãn và marker quan trọng có thể click để nhận tên/chức năng trong HUD.
 
 ## Nhập thân và Nhân sinh
@@ -81,7 +81,7 @@ Từ hồ sơ một tộc nhân còn sống từ 12 tuổi, chọn **Nhập thâ
 
 Biến cố cá nhân sẽ dừng advance và chờ lựa chọn: luận võ, tranh chấp trong tộc, mối hàng, sơn tặc, linh khí và ẩn y. Kết quả được ghi vào nhật ký nhân sinh; discovery thế lực cũng nối vào world encounters và biên niên. Khi nhập thân, Toàn quyền vẫn quản lý phần còn lại của gia tộc nhưng không ghi đè nghề/nhiệm vụ hoặc tự cử nhân vật đang điều khiển đi hoạt động khác. Save cũ tự tạo perspective state bằng RNG stream riêng.
 
-Màn `/life` có thêm tiểu cảnh Three.js theo vùng: địa hình, nhà, đường, ao, chợ, cây cối, NPC di chuyển, nhân vật và hào quang hành động. Nhân vật làm animation khác nhau khi làm việc, luyện võ, tĩnh tu, giao tế, điều tra, du hành hoặc nghỉ; màu linh khí phản ánh người tu tiên và action hiện tại. Ánh sáng, sương và hạt khí chuyển động theo thiên lịch. Cảnh 3D là lớp trình bày nên không làm thay đổi RNG hoặc kết quả simulation, tôn trọng `prefers-reduced-motion` và có fallback văn bản khi WebGL bị tắt.
+Màn `/life` có thêm tiểu cảnh Three.js theo vùng: địa hình, nhà, đường, ao, chợ, cây cối, NPC di chuyển, nhân vật và hào quang hành động. Click nhà, ao, chợ hoặc NPC để mở action tray rồi ra lệnh work, martial_training, cultivate, socialize, investigate, travel hoặc rest; command thật được gửi vào simulation và animation đổi theo kết quả. Ánh sáng, sương và hạt khí chuyển động theo thiên lịch, tôn trọng `prefers-reduced-motion` và có fallback văn bản khi WebGL bị tắt.
 
 ## Run
 

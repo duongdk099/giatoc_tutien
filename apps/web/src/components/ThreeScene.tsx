@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type {
+  CharacterId,
   CharacterState,
+  FamilyProjectId,
+  FamilyStrategy,
+  GameCommand,
   PersonalActionState,
+  PersonalActionType,
   WorldEncounterState,
   WorldFactionState,
   WorldRegionState,
@@ -27,6 +32,8 @@ export interface ThreeLifeDioramaProps {
   action?: PersonalActionState;
   month: number;
   day: number;
+  busy?: boolean;
+  onAction?: (action: PersonalActionType) => void;
 }
 
 export interface EstateSceneProps {
@@ -42,6 +49,8 @@ export interface EstateSceneProps {
   strategy: "survival" | "prosperity" | "education" | "martial";
   month: number;
   day: number;
+  busy?: boolean;
+  onCommand?: (command: GameCommand) => void;
 }
 
 export interface MartialArenaSceneProps {
@@ -53,6 +62,9 @@ export interface MartialArenaSceneProps {
   reputation: number;
   month: number;
   day: number;
+  primaryFighterId?: CharacterId;
+  busy?: boolean;
+  onCommand?: (command: GameCommand) => void;
 }
 
 export interface ImmortalSanctumSceneProps {
@@ -65,6 +77,15 @@ export interface ImmortalSanctumSceneProps {
   threatPower: number;
   month: number;
   day: number;
+  strongestCultivatorId?: CharacterId;
+  busy?: boolean;
+  onCommand?: (command: GameCommand) => void;
+}
+
+export interface SceneAction {
+  id: string;
+  label: string;
+  detail: string;
 }
 
 interface BuiltThreeScene {
@@ -174,6 +195,22 @@ function tagInteractive(object: THREE.Object3D, label: string, interactive: THRE
     interactive.push(child);
   });
 }
+
+function SceneActionTray({ target, actions, busy, onAction }: { target: string; actions: SceneAction[]; busy?: boolean; onAction?: (action: SceneAction) => void }) {
+  if (!actions.length) return null;
+  return <div className="scene-action-tray" aria-label={`Hành động tại ${target}`}>
+    <div className="scene-action-tray__title"><b>{target}</b><span>Chọn một hành động</span></div>
+    <div className="scene-action-tray__buttons">{actions.map(action =>
+      <button type="button" className="scene-action" key={action.id} disabled={busy || !onAction} onClick={() => onAction?.(action)}>
+        <b>{action.label}</b><small>{action.detail}</small>
+      </button>)}</div>
+  </div>;
+}
+
+const estateProjectByTarget: Array<[string, FamilyProjectId]> = [
+  ["Ruộng đất", "farmland"], ["Thương đội", "caravan"], ["Tộc học viện", "academy"],
+  ["Võ trường", "training_ground"], ["Khu dân cư", "housing"],
+];
 
 export function buildEstateThreeScene(data: EstateSceneProps): BuiltThreeScene {
   const scene = new THREE.Scene();
@@ -679,6 +716,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   target: THREE.Vector3;
+  interactive: THREE.Object3D[];
   animate: (elapsed: number) => void;
 } {
   const scene = new THREE.Scene();
@@ -687,6 +725,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
   camera.position.set(6.6, 5.6, 7.2);
   const target = new THREE.Vector3(0, 0.7, 0);
   camera.lookAt(target);
+  const interactive: THREE.Object3D[] = [];
   const actionColor = ACTION_COLORS[data.action?.type ?? "rest"];
   const light = daylight(data.month, data.day);
 
@@ -721,6 +760,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
   house.add(roof);
   house.position.set(-1.7, 0, -0.9);
   scene.add(house);
+  tagInteractive(house, "Nhà riêng — nghỉ ngơi và hồi phục", interactive);
 
   const pond = new THREE.Mesh(
     new THREE.CircleGeometry(1.1, 32),
@@ -730,6 +770,8 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
   pond.position.set(2.15, 0.03, -1.45);
   pond.scale.set(1.25, 0.65, 1);
   scene.add(pond);
+  pond.userData.regionId = "Ao linh — tĩnh tâm và tu dưỡng";
+  interactive.push(pond);
 
   const character = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.78, 5, 10), new THREE.MeshStandardMaterial({ color: data.person.cultivation ? 0x72cbbd : 0xd99c59, roughness: 0.7 }));
@@ -752,6 +794,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
   character.add(aura);
   character.position.set(0.35, 0, 0.9);
   scene.add(character);
+  tagInteractive(character, "Nhân vật nhập thân — ra lệnh hành động", interactive);
 
   const npcs: Array<{ person: THREE.Group; phase: number; radius: number }> = [];
   const npcCount = Math.min(8, 3 + data.region.prosperity);
@@ -760,6 +803,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
     const phase = (index / npcCount) * Math.PI * 2;
     person.position.set(Math.cos(phase) * 2.6, 0, Math.sin(phase) * 2.1);
     scene.add(person);
+    tagInteractive(person, `Người qua đường ${index + 1} — giao tiếp và quan sát`, interactive);
     npcs.push({ person, phase, radius: 2.15 + (index % 3) * 0.5 });
   }
   for (let index = 0; index < 9; index += 1) {
@@ -778,6 +822,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
     stall.add(awning);
     stall.position.set(2.8, 0, 1.75);
     scene.add(stall);
+    tagInteractive(stall, "Chợ vùng — làm việc và giao thương", interactive);
   }
 
   const lanterns = new THREE.Group();
@@ -800,12 +845,14 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
     action: data.action?.type,
     npcCount,
     features: ["diorama", "day-night", "action-aura", "moving-npcs", "regional-market", data.person.cultivation ? "spirit-particles" : "ambient-particles"],
+    interactiveCount: interactive.length,
   };
 
   return {
     scene,
     camera,
     target,
+    interactive,
     animate: elapsed => {
       const action = data.action?.type;
       character.position.y = Math.sin(elapsed * 1.35) * 0.025;
@@ -992,35 +1039,118 @@ export function ThreeWorldScene(props: ThreeWorldSceneProps) {
 
 export function ThreeLifeDiorama(props: ThreeLifeDioramaProps) {
   const build = useMemo(() => () => buildLifeThreeScene(props), [props.region, props.person, props.action, props.month, props.day]);
-  return <ThreeCanvas ariaLabel={`Tiểu cảnh 3D tại ${props.region.name}`} build={build} fallback="WebGL chưa khả dụng — tiểu cảnh 3D được thay bằng thông tin văn bản." />;
+  const [focus, setFocus] = useState("Nhân vật nhập thân — ra lệnh hành động");
+  const actions: SceneAction[] = focus.includes("Nhà riêng") ? [
+    { id: "rest", label: "Nghỉ ngơi", detail: "Hồi phục trong không gian riêng" },
+    { id: "socialize", label: "Mời người thân", detail: "Tăng kết nối và tinh thần" },
+  ] : focus.includes("Ao linh") ? [
+    { id: "cultivate", label: "Tĩnh tâm tu hành", detail: "Tụ linh khí quanh mặt nước" },
+    { id: "rest", label: "Ngồi thiền", detail: "Giảm nhịp độ, ổn định tâm cảnh" },
+  ] : focus.includes("Chợ vùng") ? [
+    { id: "work", label: "Ra chợ làm việc", detail: "Kiếm tiền và học chuyện dân gian" },
+    { id: "socialize", label: "Giao lưu thương khách", detail: "Mở rộng quan hệ trong vùng" },
+    { id: "investigate", label: "Dò hỏi tin tức", detail: "Tìm manh mối quanh chợ" },
+  ] : focus.includes("Người qua đường") ? [
+    { id: "socialize", label: "Bắt chuyện", detail: "Tạo một mối duyên mới" },
+    { id: "investigate", label: "Quan sát kín đáo", detail: "Đọc tình hình và thu thập tin" },
+  ] : [
+    { id: "work", label: "Làm việc", detail: "Tạo cống hiến cho gia tộc" },
+    { id: "martial_training", label: "Luyện võ", detail: "Tăng sức khỏe và kỹ nghệ" },
+    { id: "cultivate", label: "Tu luyện", detail: "Tụ linh khí nếu có linh căn" },
+    { id: "socialize", label: "Kết giao", detail: "Nuôi dưỡng quan hệ cá nhân" },
+    { id: "investigate", label: "Điều tra", detail: "Tìm cơ duyên và biến cố" },
+    { id: "travel", label: "Lên đường", detail: "Mở trải nghiệm ở vùng hiện tại" },
+    { id: "rest", label: "Nghỉ ngơi", detail: "Ổn định thân tâm" },
+  ];
+  return <div className="scene-interactive">
+    <ThreeCanvas ariaLabel={`Tiểu cảnh 3D tại ${props.region.name}`} build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — tiểu cảnh 3D được thay bằng thông tin văn bản." />
+    <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={action => props.onAction?.(action.id as PersonalActionType)} />
+  </div>;
 }
 
 export function EstateScene(props: EstateSceneProps) {
   const [focus, setFocus] = useState("Chọn công trình để quan sát");
   const build = useMemo(() => () => buildEstateThreeScene(props), [props.population, props.cultivators, props.martialTier, props.housingLevel, props.farmlandLevel, props.caravanLevel, props.academyLevel, props.trainingGroundLevel, props.spiritFieldLevel, props.strategy, props.month, props.day]);
+  const actions: SceneAction[] = focus.includes("Tộc đường") ? ([
+    ["strategy:survival", "Sinh tồn", "Ưu tiên lương thực và an toàn"],
+    ["strategy:prosperity", "Thương nghiệp", "Đẩy mạnh tiền và thương lộ"],
+    ["strategy:education", "Giáo dục", "Nuôi học viện và truyền thừa"],
+    ["strategy:martial", "Võ bị", "Tập trung luyện võ và phòng thủ"],
+  ].map(([id, label, detail]) => ({ id, label, detail }))) : focus.includes("Linh điền") ? [
+    { id: "build:spirit_field", label: "Mở rộng linh điền", detail: "Tăng sản lượng linh thực" },
+    { id: "strategy:education", label: "Nuôi dưỡng học đạo", detail: "Dồn tài nguyên cho truyền thừa" },
+  ] : focus.includes("Võ trường") || focus.includes("Mộc nhân") ? [
+    { id: "build:training_ground", label: "Nâng võ trường", detail: "Mở thêm chỗ luyện và mộc nhân" },
+    { id: "strategy:martial", label: "Hạ lệnh võ bị", detail: "Đưa võ lực thành ưu tiên gia tộc" },
+  ] : (estateProjectByTarget.find(([target]) => focus.includes(target)) ? [
+    { id: `build:${estateProjectByTarget.find(([target]) => focus.includes(target))![1]}`, label: "Nâng cấp công trình", detail: "Đầu tư trực tiếp từ cảnh 3D" },
+  ] : []);
+  const handleAction = (action: SceneAction) => {
+    if (action.id.startsWith("build:")) {
+      const projectId = action.id.slice(6);
+      if (projectId === "spirit_field") props.onCommand?.({ type: "BUILD_SPIRIT_FIELD" });
+      else props.onCommand?.({ type: "BUILD_FAMILY_PROJECT", projectId: projectId as FamilyProjectId });
+    } else if (action.id.startsWith("strategy:")) {
+      props.onCommand?.({ type: "SET_FAMILY_STRATEGY", strategy: action.id.slice(9) as FamilyStrategy });
+    }
+  };
   return <div className="game-stage game-stage--estate">
     <ThreeCanvas ariaLabel="Đại bản doanh 3D đang sinh hoạt" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — đại bản doanh vẫn được phản ánh qua các chỉ số bên dưới." />
     <div className="game-stage__focus">{focus}</div>
     <div className="game-stage__hud"><span><b>{props.population}</b> người đang sinh hoạt</span><span><b>{props.cultivators}</b> tu sĩ</span><span><b>{props.spiritFieldLevel}</b> cấp linh điền</span></div>
+    <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
 }
 
 export function MartialArenaScene(props: MartialArenaSceneProps) {
   const [focus, setFocus] = useState("Chọn võ giả hoặc lôi đài");
   const build = useMemo(() => () => buildMartialArenaThreeScene(props), [props.fighters, props.currentTier, props.hallLevel, props.trainingGroundLevel, props.activeActivities, props.reputation, props.month, props.day]);
+  const actions: SceneAction[] = focus.includes("Võ giả") && props.primaryFighterId ? [
+    { id: "breakthrough", label: "Phá cảnh võ", detail: "Mở một đợt bế quan cho trụ cột" },
+    { id: "search", label: "Tìm võ học", detail: "Sai người đi tìm bí kíp mới" },
+  ] : focus.includes("Lôi đài") ? [
+    { id: "build:martial_hall", label: "Nâng lôi đài", detail: "Tăng danh tiếng và nguồn thu võ đường" },
+    { id: "strategy:martial", label: "Kích hoạt võ bị", detail: "Đặt võ đạo làm ưu tiên gia tộc" },
+  ] : focus.includes("Mộc nhân") ? [
+    { id: "build:training_ground", label: "Nâng khu luyện", detail: "Thêm mộc nhân và không gian lịch luyện" },
+    { id: "research:martial", label: "Dồn nghiên cứu võ", detail: "Tăng tốc truyền thừa võ học" },
+  ] : [];
+  const handleAction = (action: SceneAction) => {
+    if (action.id === "breakthrough" && props.primaryFighterId) props.onCommand?.({ type: "START_MARTIAL_BREAKTHROUGH", characterId: props.primaryFighterId });
+    else if (action.id === "search" && props.primaryFighterId) props.onCommand?.({ type: "SEARCH_MARTIAL_ART", characterId: props.primaryFighterId });
+    else if (action.id === "research:martial") props.onCommand?.({ type: "SET_RESEARCH_FOCUS", researchId: "martial" });
+    else if (action.id.startsWith("build:")) props.onCommand?.({ type: "BUILD_FAMILY_PROJECT", projectId: action.id.slice(6) as FamilyProjectId });
+    else if (action.id === "strategy:martial") props.onCommand?.({ type: "SET_FAMILY_STRATEGY", strategy: "martial" });
+  };
   return <div className="game-stage game-stage--martial">
     <ThreeCanvas ariaLabel="Võ trường 3D với các võ giả đang luyện tập" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — võ trường được thay bằng dữ liệu võ đạo." />
     <div className="game-stage__focus">{focus}</div>
     <div className="game-stage__hud"><span><b>{props.fighters}</b> võ giả</span><span><b>{props.activeActivities}</b> người lịch luyện</span><span><b>{props.hallLevel}</b> cấp võ đường</span></div>
+    <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
 }
 
 export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
   const [focus, setFocus] = useState("Chọn trận nhãn hoặc linh thạch");
   const build = useMemo(() => () => buildImmortalSanctumThreeScene(props), [props.unlocked, props.cultivators, props.spiritFieldLevel, props.visibility, props.favor, props.guardianPower, props.threatPower, props.month, props.day]);
+  const actions: SceneAction[] = focus.includes("Tu sĩ") && props.strongestCultivatorId ? [
+    { id: "cultivation-breakthrough", label: "Bế quan phá cảnh", detail: "Đẩy tu sĩ mạnh nhất lên cảnh giới mới" },
+    { id: "duty:guard", label: "Cử trấn thủ", detail: "Tăng sức mạnh bảo hộ gia tộc" },
+    { id: "duty:spirit_farming", label: "Cử trông linh điền", detail: "Tăng sản lượng linh thực" },
+  ] : focus.includes("Linh thạch") || focus.includes("Trận nhãn") || focus.includes("Tụ linh trận") ? [
+    { id: "build:spirit_field", label: "Mở rộng linh điền", detail: "Tăng sản lượng và sức chứa linh khí" },
+    { id: "duty:guard", label: "Gia cố trận pháp", detail: "Điều tu sĩ mạnh nhất về trấn thủ" },
+  ] : [];
+  const handleAction = (action: SceneAction) => {
+    if (action.id === "cultivation-breakthrough" && props.strongestCultivatorId) props.onCommand?.({ type: "START_CULTIVATION_BREAKTHROUGH", characterId: props.strongestCultivatorId });
+    else if (action.id === "duty:guard" && props.strongestCultivatorId) props.onCommand?.({ type: "SET_CULTIVATION_DUTY", characterId: props.strongestCultivatorId, duty: "guard" });
+    else if (action.id === "duty:spirit_farming" && props.strongestCultivatorId) props.onCommand?.({ type: "SET_CULTIVATION_DUTY", characterId: props.strongestCultivatorId, duty: "spirit_farming" });
+    else if (action.id === "build:spirit_field") props.onCommand?.({ type: "BUILD_SPIRIT_FIELD" });
+  };
   return <div className="game-stage game-stage--immortal">
     <ThreeCanvas ariaLabel="Tiên cảnh 3D và đại trận tu hành" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — tiên cảnh được thay bằng dữ liệu tiên đạo." />
     <div className="game-stage__focus">{focus}</div>
     <div className="game-stage__hud"><span><b>{props.cultivators}</b> tu sĩ</span><span><b>{props.spiritFieldLevel}</b> cấp linh điền</span><span><b>{Math.round(props.visibility)}</b> độ hiển lộ</span></div>
+    <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
 }

@@ -16,7 +16,7 @@ export default function MartialScreen() {
     <ScreenHeader eyebrow="Võ mạch truyền thừa" title="Võ đạo" description="Nuôi một trụ cột đủ mạnh, truyền kỹ nghệ cho hậu bối và biến võ lực thành cơ nghiệp." actions={<Link className="button button--secondary" to="/management/projects"><Shield />Mở công trình võ học</Link>} />
     <MartialArenaScene fighters={fighters.length} currentTier={currentTier} hallLevel={family.projects.martial_hall}
       trainingGroundLevel={family.projects.training_ground} activeActivities={active.length} reputation={family.reputation}
-      month={state.clock.month} day={state.clock.day} />
+      month={state.clock.month} day={state.clock.day} primaryFighterId={summary.pillar?.id} busy={busy} onCommand={command => void run(command)} />
     <div className="metric-grid">
       <Metric label="Đỉnh hiện tại" value={summary.pillar ? MARTIAL_RANK_NAMES[summary.pillar.martialRank] : "—"} sub={summary.pillar ? nameOf(summary.pillar) : "Chưa có võ giả"} />
       <Metric label="Đỉnh lịch sử" value={MARTIAL_RANK_NAMES[family.lineage.highestMartialRank]} sub="Truyền thừa vĩnh viễn" tone="gold" />

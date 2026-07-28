@@ -161,7 +161,22 @@ input, select { width: 100%; min-height: 42px; padding: 0 11px; border: 1px soli
 .three-scene canvas { display: block; width: 100%; height: 430px; cursor: grab; touch-action: none; }
 .three-scene canvas:active { cursor: grabbing; }
 .three-scene__loading { position: absolute; top: 14px; left: 16px; color: var(--muted); font-size: 11px; }
+.three-scene__fullscreen { position: absolute; z-index: 4; top: 12px; right: 12px; padding: 7px 10px; border: 1px solid rgb(255 255 255 / 14%); border-radius: 7px; color: #d9dedc; background: rgb(7 11 15 / 72%); backdrop-filter: blur(10px); cursor: pointer; font: inherit; font-size: 10px; }
+.three-scene__fullscreen:hover { border-color: rgb(240 208 138 / 52%); color: #f0d08a; background: rgb(7 11 15 / 88%); }
+.three-scene__fullscreen:focus-visible { outline: 2px solid #f0d08a; outline-offset: 2px; }
+.three-scene:fullscreen { width: 100vw; min-height: 100vh; border: 0; border-radius: 0; background: radial-gradient(circle at 50% 25%, rgb(73 197 182 / 18%), transparent 48%), #071015; }
+.three-scene:fullscreen canvas { width: 100%; height: 100vh; }
 .three-fallback { display: grid; place-items: center; min-height: 430px; padding: 24px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); background: radial-gradient(circle at 50% 35%, rgb(73 197 182 / 8%), transparent 58%), #0d141b; text-align: center; }
+.game-stage { position: relative; overflow: hidden; border-radius: var(--radius); box-shadow: 0 20px 50px rgb(0 0 0 / 24%); }
+.game-stage .three-scene, .game-stage .three-fallback { min-height: 480px; border-color: var(--border-strong); }
+.game-stage .three-scene canvas { height: 480px; }
+.game-stage--estate .three-scene { background: radial-gradient(circle at 55% 20%, rgb(209 170 91 / 18%), transparent 42%), linear-gradient(150deg, #192a29, #0b1218); }
+.game-stage--martial .three-scene { background: radial-gradient(circle at 50% 35%, rgb(198 94 65 / 15%), transparent 46%), linear-gradient(150deg, #281b19, #0d1116); }
+.game-stage--immortal .three-scene { background: radial-gradient(circle at 50% 35%, rgb(73 197 182 / 21%), transparent 42%), linear-gradient(150deg, #102526, #091116); }
+.game-stage__focus { position: absolute; top: 13px; left: 13px; max-width: calc(100% - 26px); padding: 7px 10px; border: 1px solid rgb(255 255 255 / 10%); border-radius: 7px; color: #d9dedc; background: rgb(7 11 15 / 72%); backdrop-filter: blur(10px); font-size: 10px; pointer-events: none; }
+.game-stage__hud { position: absolute; right: 14px; bottom: 14px; left: 14px; display: flex; flex-wrap: wrap; gap: 7px; pointer-events: none; }
+.game-stage__hud span { display: inline-flex; align-items: baseline; gap: 5px; padding: 7px 10px; border: 1px solid rgb(255 255 255 / 10%); border-radius: 999px; color: #c7cfce; background: rgb(7 11 15 / 76%); backdrop-filter: blur(10px); font-size: 10px; }
+.game-stage__hud b { color: #f0d08a; font-size: 13px; }
 .world-map-selection { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 10px; padding: 11px 12px; border: 1px solid var(--jade-soft); border-radius: var(--radius-sm); background: rgb(73 197 182 / 7%); }
 .world-map-selection > svg { color: var(--jade); }
 .world-map-selection > div { display: grid; gap: 3px; }
@@ -244,6 +259,10 @@ input, select { width: 100%; min-height: 42px; padding: 0 11px; border: 1px soli
 @media (max-width: 700px) {
   .world-map, .three-scene, .three-fallback { min-height: 520px; }
   .three-scene canvas { height: 520px; }
+  .game-stage .three-scene, .game-stage .three-fallback { min-height: 360px; }
+  .game-stage .three-scene canvas { height: 360px; }
+  .game-stage__hud { right: 9px; bottom: 9px; left: 9px; }
+  .game-stage__hud span { padding: 5px 8px; }
   .personal-life .three-scene, .personal-life .three-fallback { min-height: 290px; }
   .personal-life .three-scene canvas { height: 290px; }
   .world-region { width: 43%; padding: 9px; font-size: 11px; }

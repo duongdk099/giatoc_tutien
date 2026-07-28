@@ -2094,6 +2094,16 @@ Ba giai đoạn 3D được triển khai như một lớp trình bày độc l�
 2. Scene thế giới biểu diễn võ gia, tiên gia và encounter gần đây bằng marker riêng, đồng thời có địa hình, mặt nước, núi, sương, linh khí và chu kỳ ánh sáng động.
 3. `/life` dựng tiểu cảnh vùng của nhân vật gồm nhà, đường, ao, nhân vật, hào quang action và mật độ linh khí thay đổi theo trạng thái tu tiên.
 
+Lớp này đã được mở rộng thành game presentation trên năm màn:
+
+* Tổng quan dựng một đại bản doanh state-driven: housing thành nhà, farmland thành ruộng, Academy/Võ trường/Linh điền thành công trình thật; population tạo NPC, cultivator đổi màu khí, caravan chạy qua bản đồ.
+* Võ đạo dựng lôi đài đối luyện, khán giả, mộc nhân và combat sparks; fighter count, reputation, Võ đường và active activity điều chỉnh scene.
+* Tiên đạo dựng phù đảo, tụ linh trận, trận nhãn, tu sĩ vận công, linh thạch và ngoại áp đỏ theo guardian deficit.
+* Thiên hạ nối năm vùng bằng thương lộ với các đội di chuyển; faction, encounter và vùng đều có thể chọn.
+* Nhân sinh có cây, chợ và NPC địa phương; nhân vật đổi animation theo đủ bảy action cá nhân.
+
+Đại bản doanh, võ trường và tiên cảnh hỗ trợ object picking để HUD nêu tên/chức năng của công trình hoặc thực thể được chọn. Mọi cảnh có thể mở toàn màn hình để chơi/quan sát. Một route chỉ dựng một renderer; lượng NPC/particle/geometry đều có trần để population lớn không biến thành số object vô hạn.
+
 Three.js chỉ nhận world/perspective read-model, không ghi vào `GameState`, không dùng RNG simulation và không ảnh hưởng determinism. Route vẫn lazy-load theo Vite; renderer giới hạn pixel ratio, dọn geometry/material/frame khi unmount, tôn trọng `prefers-reduced-motion`, xử lý context loss và hiện fallback khi WebGL không khả dụng. Scene builder có thể test trong Node mà không cần GPU; UI integration kiểm tra cả fallback và công tắc 2D.
 
 Đây là 3D quan sát/tương tác bản đồ, chưa phải action game: nhân vật trong tiểu cảnh chưa có collision, inventory 3D, chiến đấu real-time hay hệ thống animation model GLTF.

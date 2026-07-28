@@ -1,6 +1,7 @@
 import { BookOpen, Compass, Crown, Dumbbell, Search, Shield, Sparkles, Swords } from "lucide-react";
 import { Link } from "react-router-dom";
 import { MARTIAL_RANK_NAMES, MARTIAL_RANK_ORDER, nameOf, selectFamilySummary } from "../../../../packages/game-read-model/src/index.js";
+import { MartialArenaScene } from "../components/ThreeScene.js";
 import { Button, Card, Empty, Metric, Progress, ScreenHeader, format } from "../components/ui.js";
 import { useGameSession } from "../session/GameSession.js";
 
@@ -13,6 +14,9 @@ export default function MartialScreen() {
   const active = fighters.filter(person => person.martialRetreat || person.martialSearch || person.martialJourney);
   return <div className="screen">
     <ScreenHeader eyebrow="Võ mạch truyền thừa" title="Võ đạo" description="Nuôi một trụ cột đủ mạnh, truyền kỹ nghệ cho hậu bối và biến võ lực thành cơ nghiệp." actions={<Link className="button button--secondary" to="/management/projects"><Shield />Mở công trình võ học</Link>} />
+    <MartialArenaScene fighters={fighters.length} currentTier={currentTier} hallLevel={family.projects.martial_hall}
+      trainingGroundLevel={family.projects.training_ground} activeActivities={active.length} reputation={family.reputation}
+      month={state.clock.month} day={state.clock.day} />
     <div className="metric-grid">
       <Metric label="Đỉnh hiện tại" value={summary.pillar ? MARTIAL_RANK_NAMES[summary.pillar.martialRank] : "—"} sub={summary.pillar ? nameOf(summary.pillar) : "Chưa có võ giả"} />
       <Metric label="Đỉnh lịch sử" value={MARTIAL_RANK_NAMES[family.lineage.highestMartialRank]} sub="Truyền thừa vĩnh viễn" tone="gold" />

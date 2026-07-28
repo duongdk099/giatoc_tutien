@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { CharacterId, InvestigationApproach } from "../../../../packages/domain-common/src/index.js";
 import { cultivationName, nameOf, selectCultivationCandidates, selectFamilySummary, selectImmortalJourney } from "../../../../packages/game-read-model/src/index.js";
+import { ImmortalSanctumScene } from "../components/ThreeScene.js";
 import { Button, Card, Empty, Hint, Metric, Progress, ScreenHeader, format } from "../components/ui.js";
 import { useGameSession } from "../session/GameSession.js";
 
@@ -25,6 +26,9 @@ export default function ImmortalScreen() {
   const intels = Object.values(state.immortalIntels).filter(intel => intelFilter === "all" || intel.status === intelFilter).slice(-12).reverse();
   return <div className="screen">
     <ScreenHeader eyebrow="Tiên duyên & truyền thừa" title="Tiên đạo" description="Mở manh mối, xác thực cơ duyên, chọn người khai linh và nuôi một nhánh tu hành bền vững." actions={family.immortalPath.unlocked && <Button variant="spirit" icon={<Leaf />} disabled={busy} onClick={() => void run({ type: "BUILD_SPIRIT_FIELD" })}>Nâng linh điền</Button>} />
+    <ImmortalSanctumScene unlocked={family.immortalPath.unlocked} cultivators={summary.cultivators.length}
+      spiritFieldLevel={family.immortalPath.spiritFieldLevel} visibility={family.immortalPath.visibility} favor={family.immortalPath.favor}
+      guardianPower={summary.guardian.guardianPower} threatPower={summary.guardian.threatPower} month={state.clock.month} day={state.clock.day} />
     <Card title="Con đường nhập đạo" eyebrow="BƯỚC TIẾP THEO" tone="journey-card">
       <div className="journey-steps">{journey.steps.map((step, index) => <div className={`journey-step ${step.status}`} key={step.label}><i>{step.status === "complete" ? "✓" : step.status === "current" ? index + 1 : <LockKeyhole />}</i><span>{step.label}</span></div>)}</div>
       <Hint tone={journey.currentIndex >= 0 ? "info" : "success"}>{journey.nextAction}</Hint>

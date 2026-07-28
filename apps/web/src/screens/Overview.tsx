@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { FamilyStrategy, GovernanceMode } from "../../../../packages/domain-common/src/index.js";
 import { cultivationName, martialTier, nameOf, selectDashboardModel } from "../../../../packages/game-read-model/src/index.js";
 import { Onboarding } from "../components/Onboarding.js";
+import { EstateScene } from "../components/ThreeScene.js";
 import { Card, Hint, Metric, Progress, ScreenHeader, format } from "../components/ui.js";
 import { useGameSession } from "../session/GameSession.js";
 
@@ -16,6 +17,10 @@ export default function OverviewScreen() {
   return <div className="screen">
     <ScreenHeader eyebrow="Tổng quan gia tộc" title={family.name} description={`Năm ${state.clock.year}, tháng ${state.clock.month} · ${nameOf(state.characters[family.leaderId])} chấp chưởng`} />
     <Onboarding />
+    <EstateScene population={model.population} cultivators={model.cultivators.length} martialTier={model.pillar ? martialTier(model.pillar) : 0}
+      housingLevel={family.projects.housing} farmlandLevel={family.projects.farmland} caravanLevel={family.projects.caravan}
+      academyLevel={family.projects.academy} trainingGroundLevel={family.projects.training_ground} spiritFieldLevel={family.immortalPath.spiritFieldLevel}
+      strategy={family.activeStrategy} month={state.clock.month} day={state.clock.day} />
     <div className="metric-grid">
       <Metric label="Nhân khẩu" value={`${model.population}/${model.capacity}`} sub={`${model.servants.length} người thuê`} trend={model.trends.population} />
       <Metric label="Ngân quỹ" value={format(family.treasury, 0)} sub={`Lương ${format(model.wages)}/tháng`} trend={model.trends.treasury} tone="gold" />

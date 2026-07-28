@@ -54,9 +54,21 @@ describe("web UI v2", () => {
   it("boots the dashboard and navigates through the routed shell", async () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Phạm gia" })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Đại bản doanh 3D đang sinh hoạt" })).toBeTruthy();
     fireEvent.click(document.querySelector('a[href="/clan/members"]')!);
     expect(await screen.findByRole("heading", { name: "Nhân khẩu" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Tìm theo tên…")).toBeTruthy();
+  });
+
+  it("renders distinct living scenes for martial and immortal paths", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Phạm gia" });
+    fireEvent.click(document.querySelector('a[href="/paths/martial"]')!);
+    expect(await screen.findByRole("heading", { name: "Võ đạo", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Võ trường 3D với các võ giả đang luyện tập" })).toBeTruthy();
+    fireEvent.click(document.querySelector('a[href="/paths/immortal"]')!);
+    expect(await screen.findByRole("heading", { name: "Tiên đạo", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Tiên cảnh 3D và đại trận tu hành" })).toBeTruthy();
   });
 
   it("opens an accessible character sheet from the member route", async () => {

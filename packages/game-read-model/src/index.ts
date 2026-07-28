@@ -143,9 +143,8 @@ export function selectCharacterBenefits(state: GameState, id: CharacterId) {
     : cultivation.realm === "qi_refining" ? Math.min(3, Math.max(1, Math.ceil(cultivation.layer / 3)))
       : cultivation.realm === "qi_sensing" ? 1 : 0;
   const teachingRevenue = 3 + power * 4;
-  const sectRevenue = 6 + power * 5;
-  const sectUpkeep = cultivation.duty === "cultivate" ? Math.ceil(spiritFoodDemand(person) / 1.5) : spiritFoodDemand(person);
-  const sectSpiritSupport = Math.max(1, Math.ceil((sectUpkeep - 1) * .6));
+  const sectRevenue = 2 + power * 2;
+  const sectSpiritSupport = Math.max(1, Math.ceil((spiritFoodDemand(person) - 1) * .4));
   return {
     person, power, longevityOffset, spiritDemand: spiritFoodDemand(person), guardRevenue,
     teachingCapacity, teachingRevenue, sectRevenue, sectSpiritSupport,
@@ -155,7 +154,7 @@ export function selectCharacterBenefits(state: GameState, id: CharacterId) {
       `Mốc tuổi thọ cộng thêm tương đương ${longevityOffset} năm.`,
       `Trấn thủ: ${power} phòng thủ, tối đa ${guardRevenue} tiền/tháng.`,
       `Truyền pháp: ${teachingCapacity} suất, tối đa ${teachingRevenue} tiền/tháng.`,
-      `Tông môn: ${sectRevenue} tiền + ${sectSpiritSupport} linh thực + 0,5 favor/tháng.`,
+      `Phụng sự tông môn: ${sectRevenue} tiền + ${sectSpiritSupport} linh thực + 0,15 favor/tháng.`,
     ],
   };
 }
@@ -416,6 +415,22 @@ export function selectAnalyticsSeries(state: GameState): {
     trackingSinceMonth: analytics.trackingSinceMonth,
     annual: analytics.annual,
     coverageLabel: `Dữ liệu được ghi từ năm ${Math.floor(analytics.trackingSinceMonth / 12) + 1}.`,
+  };
+}
+
+export function selectWorldMap(state: GameState) {
+  const world = state.world;
+  const discovered = Object.values(world.factions).filter(faction => faction.discovered);
+  const martial = discovered.filter(faction => faction.kind === "martial_clan");
+  const immortal = discovered.filter(faction => faction.kind === "immortal_clan");
+  return {
+    regions: world.regions,
+    factions: discovered.sort((a, b) => a.kind.localeCompare(b.kind) || b.power - a.power),
+    hiddenCount: Object.values(world.factions).filter(faction => !faction.discovered).length,
+    martialCount: martial.length,
+    immortalCount: immortal.length,
+    recentEncounters: world.encounters.slice(-12).reverse(),
+    nextImmortalHint: immortal.length ? "Linh khí đã có đường lần theo; các tiên gia khác sẽ dần lộ diện." : "Tiên gia ẩn rất sâu; có tu sĩ, đạo hạnh và visibility mới giúp nhìn thấy họ.",
   };
 }
 

@@ -3,10 +3,19 @@ import { characterId } from "../../domain-common/src/index.js";
 import { createGame } from "../../simulation-core/src/index.js";
 import {
   housingCapacity, selectCharacterBenefits, selectCultivationCandidates, selectFamilySummary,
-  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectProjectDevelopment,
+  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectProjectDevelopment, selectWorldMap,
 } from "./index.js";
 
 describe("game read model", () => {
+  it("projects the hidden-world map for the dashboard", () => {
+    const map = selectWorldMap(createGame("ui-world-map"));
+    expect(map.regions).toHaveLength(5);
+    expect(map.martialCount).toBe(2);
+    expect(map.immortalCount).toBe(0);
+    expect(map.hiddenCount).toBe(8);
+    expect(map.nextImmortalHint).toContain("ẩn");
+  });
+
   it("uses branch estates in the shared housing summary", () => {
     const state = createGame("ui-housing");
     const family = state.families[state.playerFamilyId];
@@ -26,7 +35,7 @@ describe("game read model", () => {
     const state = createGame("ui-benefits"); const id = characterId("duc-binh");
     state.characters[id].cultivation = { realm: "qi_refining", layer: 4, progress: 0, duty: "cultivate", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
     expect(selectCharacterBenefits(state, id)).toMatchObject({
-      power: 5, longevityOffset: 103, spiritDemand: 6, guardRevenue: 44, teachingCapacity: 2, teachingRevenue: 23, sectRevenue: 31,
+      power: 5, longevityOffset: 103, spiritDemand: 6, guardRevenue: 44, teachingCapacity: 2, teachingRevenue: 23, sectRevenue: 12, sectSpiritSupport: 2,
     });
   });
 

@@ -3,6 +3,33 @@ import { autonomousProjectPlan, compactAdvanceEvents, createGame, execute, loadS
 import { characterId, type DomainEvent, type IntelId } from "../../domain-common/src/index.js";
 
 describe("simulation core", () => {
+  it("starts with a broad map but keeps immortal clans hidden", () => {
+    const state = createGame("world-map-seed");
+    const factions = Object.values(state.world.factions);
+    expect(state.world.regions).toHaveLength(5);
+    expect(factions.filter(faction => faction.kind === "martial_clan")).toHaveLength(8);
+    expect(factions.filter(faction => faction.kind === "immortal_clan")).toHaveLength(2);
+    expect(factions.filter(faction => faction.discovered && faction.kind === "martial_clan")).toHaveLength(2);
+    expect(factions.filter(faction => faction.discovered && faction.kind === "immortal_clan")).toHaveLength(0);
+  });
+
+  it("gradually reveals world factions and records martial/immortal encounters", () => {
+    let state = execute(createGame("normal-001"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    state = execute(state, { type: "ADVANCE_TIME", months: 1200 }).state;
+    state = execute(state, { type: "ADVANCE_TIME", months: 1200 }).state;
+    const factions = Object.values(state.world.factions);
+    expect(factions.some(faction => faction.kind === "martial_clan" && faction.discovered && faction.discoveredAtMonth! > 0)).toBe(true);
+    expect(factions.some(faction => faction.kind === "immortal_clan" && faction.discovered)).toBe(true);
+    expect(state.world.encounters.some(item => item.kind === "exchange" || item.kind === "rivalry" || item.kind === "alliance")).toBe(true);
+    expect(state.history.some(item => item.category === "major_event" && (item.title.includes("võ") || item.title.includes("đạo") || item.title.includes("gia")))).toBe(true);
+  });
+
+  it("keeps immortal clans exceptionally rare before the family has a cultivator", () => {
+    const state = execute(createGame("normal-001"), { type: "ADVANCE_TIME", months: 1200 }).state;
+    expect(Object.values(state.characters).some(person => person.status === "alive" && person.cultivation)).toBe(false);
+    expect(Object.values(state.world.factions).filter(faction => faction.kind === "immortal_clan" && faction.discovered)).toHaveLength(0);
+  });
+
   it("is deterministic for the same seed and commands", () => {
     const first = execute(createGame("deterministic"), { type: "ADVANCE_TIME", months: 1200 });
     const second = execute(createGame("deterministic"), { type: "ADVANCE_TIME", months: 1200 });
@@ -29,14 +56,39 @@ describe("simulation core", () => {
     let state = execute(createGame("normal-001"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
     state = execute(state, { type: "ADVANCE_TIME", months: 1200 }).state;
     const family = state.families[state.playerFamilyId];
-    expect(Object.values(state.characters).some(person => person.status === "alive" && person.cultivation)).toBe(true);
-    expect(family.immortalPath.spiritFieldLevel).toBeGreaterThanOrEqual(1);
-    expect(family.immortalPath.spiritFieldLevel).toBeLessThanOrEqual(2);
+    const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
+    expect(cultivators.length).toBeGreaterThan(0);
+    expect(family.immortalPath.spiritFieldLevel).toBeGreaterThanOrEqual(2);
+    expect(family.immortalPath.visibility).toBeLessThan(80);
+  });
+
+  it("keeps the autonomous immortal economy live through year 150", () => {
+    let state = execute(createGame("normal-001"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    let dutyChanges = 0;
+    for (let index = 0; index < 15; index += 1) {
+      const result = execute(state, { type: "ADVANCE_TIME", months: 120 });
+      state = result.state;
+      dutyChanges += result.emittedEvents.filter(item => item.type === "CULTIVATION_DUTY_CHANGED").length;
+    }
+    const family = state.families[state.playerFamilyId];
+    expect(family.immortalPath.spiritFieldLevel).toBeGreaterThanOrEqual(3);
+    expect(family.spiritFood).toBeGreaterThan(24);
+    expect(family.immortalPath.visibility).toBeLessThan(80);
+    expect(dutyChanges).toBeLessThan(120);
   });
 
   it("round-trips a JSON save", () => {
     const state = execute(createGame("save-test"), { type: "ADVANCE_TIME", months: 24 }).state;
     expect(loadSave(serializeSave(state))).toEqual(state);
+  });
+
+  it("backfills the world map when loading a pre-map save", () => {
+    const state = createGame("world-migration");
+    delete (state as Partial<typeof state>).world;
+    const loaded = loadSave(JSON.stringify({ schemaVersion: 13, gameVersion: "0.13.0", state }));
+    expect(loaded.world.regions).toHaveLength(5);
+    expect(loaded.meta.enabledModules).toContain("world");
+    expect(Object.values(loaded.world.factions).filter(faction => faction.kind === "immortal_clan" && faction.discovered)).toHaveLength(0);
   });
 
   it("records one deterministic annual analytics snapshot per year boundary", () => {
@@ -1101,6 +1153,61 @@ describe("simulation core", () => {
     state.characters[id].cultivation = { realm: "awakening", layer: 0, progress: 0, duty: "guard", affiliation: "clan", stability: 80, shortageMonths: 1, daoInjuryMonths: 0 };
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     expect(result.state.characters[id].cultivation).toMatchObject({ duty: "spirit_farming", shortageMonths: 0 });
+  });
+
+  it("does not oscillate a capped resident between cultivation and spirit farming", () => {
+    const state = createGame("capped-duty-stability"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 1; family.immortalPath.favor = 10;
+    family.spiritFood = 47; family.food = 100_000; family.treasury = 100_000;
+    state.characters[id].spiritualAptitude = "faint";
+    state.characters[id].cultivation = { realm: "qi_sensing", layer: 0, progress: 12, duty: "spirit_farming", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 12 });
+    expect(result.emittedEvents.filter(item => item.type === "CULTIVATION_DUTY_CHANGED")).toHaveLength(0);
+    expect(result.state.characters[id].cultivation).toMatchObject({ duty: "spirit_farming", progress: 12 });
+  });
+
+  it("uses one resident to conceal a critical immortal footprint before guarding it", () => {
+    const state = createGame("resident-concealment"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 2; family.immortalPath.visibility = 70;
+    family.spiritFood = 100; family.food = 100_000; family.treasury = 100_000;
+    state.characters[id].spiritualAptitude = "high";
+    state.characters[id].cultivation = { realm: "awakening", layer: 0, progress: 0, duty: "guard", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.state.characters[id].cultivation?.duty).toBe("conceal");
+    expect(result.state.families[result.state.playerFamilyId].immortalPath.visibility).toBeLessThan(70);
+  });
+
+  it("reserves Favor needed for the next spirit-field level while mitigating visibility", () => {
+    const state = createGame("favor-reserve"); const family = state.families[state.playerFamilyId];
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.immortalPath.unlocked = true; family.immortalPath.spiritFieldLevel = 1; family.immortalPath.visibility = 90; family.immortalPath.favor = 16;
+    family.food = 100_000; family.treasury = 100_000;
+    const result = execute(state, { type: "ADVANCE_TIME", months: 12 });
+    expect(result.state.families[result.state.playerFamilyId].immortalPath.favor).toBe(10);
+  });
+
+  it("keeps a breakthrough reserve safe from immortal pressure", () => {
+    const state = createGame("pressure-reserve"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.immortalPath.unlocked = true; family.immortalPath.visibility = 100; family.immortalPath.rng = { seed: "pressure", cursor: 0, internalState: [1] };
+    family.spiritFood = 20; family.treasury = 1_000;
+    state.characters[id].spiritualAptitude = "high";
+    state.characters[id].cultivation = { realm: "qi_refining", layer: 2, progress: 0, duty: "cultivate", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    const pressure = result.emittedEvents.find(item => item.type === "IMMORTAL_PRESSURE_SUFFERED");
+    expect(pressure?.payload).toMatchObject({ spiritLoss: 0, protectedSpirit: 20 });
+  });
+
+  it("continues discovering sparse recovery opportunities after cultivation is established", () => {
+    const state = createGame("established-rumors"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    state.clock = { year: 11, month: 1, totalMonths: 120, day: 1, totalDays: 3_600 };
+    family.projects.academy = 1; family.immortalPath.unlocked = true; family.immortalPath.rng = { seed: "rumors", cursor: 0, internalState: [1] };
+    family.spiritFood = 100;
+    state.characters[id].spiritualAptitude = "faint";
+    state.characters[id].cultivation = { realm: "qi_sensing", layer: 0, progress: 0, duty: "spirit_farming", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(result.emittedEvents.some(item => item.type === "IMMORTAL_RUMOR_DISCOVERED")).toBe(true);
   });
 
   it("lets spirit-field storage reach the protected Foundation Establishment budget", () => {

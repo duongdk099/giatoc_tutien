@@ -1,7 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   BarChart3, BookOpenText, Building2, ChevronLeft, ChevronRight, CircleDollarSign, Clock3,
-  Dna, Ellipsis, Home, Menu, Mountain, Settings, Shield, Sparkles, Trees, Users, X,
+  Dna, Ellipsis, Home, MapPinned, Menu, Mountain, Settings, Shield, Sparkles, Trees, Users, X,
 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -18,6 +18,7 @@ const navigation = [
   { label: "Công trình", to: "/management/projects", icon: Building2, group: "Quản trị" },
   { label: "Võ đạo", to: "/paths/martial", icon: Shield, group: "Đạo lộ" },
   { label: "Tiên đạo", to: "/paths/immortal", icon: Sparkles, group: "Đạo lộ" },
+  { label: "Thiên hạ", to: "/world/map", icon: MapPinned, group: "Thế giới" },
   { label: "Biên niên", to: "/chronicle/timeline", icon: BookOpenText, group: "Biên niên" },
   { label: "Phân tích", to: "/chronicle/analytics", icon: BarChart3, group: "Biên niên" },
 ] as const;

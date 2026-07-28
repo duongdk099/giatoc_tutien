@@ -55,8 +55,9 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Người đủ tư chất từ 12 tuổi có thể khai linh tại gia hoặc vào tông môn khi có bảo chứng. Tán tu có thể dẫn người Mỏng đầu tiên khai linh tại gia; các người Mỏng sau cần tông môn. Tu luyện chạy từ Khai linh → Dẫn Khí → Luyện Khí tầng 1–9 → Trúc Cơ. Phá cảnh có chi phí/thời gian/rủi ro theo linh căn; thất bại mất tiến độ và chịu đạo thương dài. Trúc Cơ cần 300 linh thực cùng Linh điền cấp 3 hoặc favor tông môn đủ mạnh.
 - Tu sĩ chỉ giữ một nhiệm vụ `cultivate/guard/teach/spirit_farming/sect_service/conceal`. Tu sĩ tại gia mới trấn thủ/chăm linh điền; đệ tử tông môn tu nhanh và tạo favor/trợ cấp nhưng không được tính là guardian cư trú. Người làm `teach` tạo capacity hữu hạn để khai linh thêm hậu bối.
 - Nhiệm vụ tu sĩ đã nối vào kinh tế: `guard`/`teach` nhận phí theo sức mạnh nhưng chịu trần thị trường địa phương; `sect_service` trả tiền, 1 linh thực và favor mỗi tháng, đổi lại tiến độ tu luyện thấp hơn, visibility tăng và có rủi ro nhỏ chịu đạo thương khi làm nhiệm vụ.
-- Linh điền cấp 1–5 tiêu tiền, công đức và Favor, tạo linh thực theo cấp cùng linh căn của người chăm điền. Cấp 1 cần một tu sĩ hoặc 10 Favor; cấp 2–5 lần lượt cần tu sĩ, Dẫn Khí, Luyện Khí và Luyện Khí tầng 4, cùng ngưỡng Favor 15/30/50/70 (phí Favor 0/5/10/15/20). Thiếu linh thực dừng tiến độ, giảm stability và gây đạo thương sau nhiều tháng. Phát triển công khai tăng visibility; áp lực giới tu hành có thể lấy tiền/linh thực, trong khi guardian đủ mạnh đẩy lui và nhận prestige.
+- Linh điền cấp 1–5 tiêu tiền, công đức và Favor, tạo linh thực theo cấp, linh căn và tu vi của người chăm điền. Cấp 1 cần một tu sĩ hoặc 10 Favor; cấp 2–5 lần lượt cần tu sĩ, Dẫn Khí, Luyện Khí và Luyện Khí tầng 4, cùng ngưỡng Favor 10/20/35/55 (phí Favor 0/5/10/15/20). Thiếu linh thực dừng tiến độ, giảm stability và gây đạo thương sau nhiều tháng. Phát triển công khai tăng visibility; áp lực giới tu hành chỉ lấy phần linh thực vượt dự trữ tu luyện được bảo vệ, trong khi guardian đủ mạnh đẩy lui và nhận prestige.
 - Tiên duyên dùng RNG stream riêng có trong save, nên lựa chọn điều tra/phá cảnh không làm xê dịch chuỗi roll sinh, tử, hôn nhân hoặc võ đạo.
+- Bản đồ thiên hạ gồm Nam Sơn, Thanh Hà, Bắc Lĩnh, Đông Nguyên và Vân Mộng; tám võ gia mở dần theo thương lộ/thông tin, còn Thanh Vân môn và Huyền Thủy cung giữ bí mật cho tới khi có điều kiện nhìn thấy linh khí. Luận võ, tỷ võ, hộ tống, luận đạo, cảnh cáo và cứu viện tạo quan hệ cùng phần thưởng/rủi ro riêng và lưu trong world encounters.
 - Kho nhắm tới mức dự trữ 12 tháng; nếu xuống dưới 6 tháng thì tự mua chợ hướng về mức 12 tháng khi ngân quỹ cho phép.
 - Làm ruộng tạo trực tiếp khẩu phần `food`; hạt giống thường và ba kho hoa quả/thịt/gạo đã được loại bỏ.
 - Trade tay chỉ bán được lượng trên ngưỡng báo động sáu tháng; trade tự động giữ 12 tháng, hoặc 24 tháng dưới đường lối Võ bị.
@@ -96,11 +97,11 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Terminal UX phase 1 hoàn thành: dashboard có cảnh báo, `tasks`, màn `economy`/`work`/`contribution`/`martial-arts`, alias lệnh ngắn và báo cáo advance được gộp theo farm/trade thay vì spam từng nhân vật.
 - Phase F: Võ hội 180 ngày tự tham dự mỗi 5 năm khi có Hào Kiệt và tiền dư, tạo danh vọng/địch luyện cho tối đa 3 võ giả. Chi tộc tự lập theo dân số lớn và ngân quỹ; mỗi chi tộc tốn 12% dư + công đức, vĩnh viễn thêm 30 housing và 8% farm (tối đa 5).
 - Phase G: Hành tẩu giang hồ 90 ngày là hoạt động vui và an toàn: Trừ phỉ/Hộ tống/Tranh bá tự chọn theo morality/đường lối, đổi tiền và võ lực lấy tiền, danh vọng và địch luyện. Đại yến tế tổ mỗi 5 năm chi 5% tiền dư, tăng prestige/reputation và phúc khí hôn phối/hậu bối 24 tháng.
-- Save schema hiện là v13/game v0.13.0; save v1–v12 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự và baseline annual analytics tại thời điểm migrate.
+- Save schema hiện là v13/game v0.13.0; save v1–v12 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự, baseline annual analytics và world map deterministic từ seed tại thời điểm migrate.
 - Quản gia Full Governance: đội Võ bị có nhiệm vụ `cultivator` riêng, không bị giả làm farmer/trader; trader bị giới hạn quota sau food, học viện, y tế và nghề chuyên môn. Đầu tư Academy/Clinic, hạ tầng kinh tế và võ đạo đều theo trần quy mô hiện tại, thay vì cố hoàn thiện công trình khi gia tộc còn nhỏ.
-- Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, công trình/nghiên cứu, timeline/báo cáo/analytics. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
+- Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, bản đồ Thiên hạ, công trình/nghiên cứu, timeline/báo cáo/analytics. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
 - UI hiển thị payoff hiện tại của từng tu sĩ theo cảnh giới và duty, gồm sức mạnh bảo hộ, thọ nguyên cộng thêm, nhu cầu linh thực, suất dạy và thu nhập. Tiên đạo có lộ trình năm bước, nút tiếp xúc cơ hội đã xác thực, hai lựa chọn khai linh với chi phí/lý do khóa riêng và thông tin phá cảnh chính xác. Công trình hiển thị quỹ an toàn, vốn dư, lượt xây, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do Toàn quyền bỏ qua. Autosave trình duyệt dùng save schema v13; người chơi có thể import/export JSON, migrate save v12 và tạo run mới bằng seed.
-- Kiểm tra integration: có 106 unit test, gồm read-model UI, migration tới v12, điều tra/xác thực intel, từng loại cơ duyên, trần linh căn, khóa Linh điền theo Favor/cảnh giới, kinh tế Võ sư/tiên vụ, trần tuyển võ khách, lương hợp đồng, fallback công trình/nghiên cứu của Toàn quyền, determinism giữa một advance dài và nhiều advance ngắn, cùng hồi quy nén event không tràn call stack.
+- Kiểm tra integration: có 125 unit test, gồm read-model UI/world map, migration save cũ chưa có world state, độ hiếm tiên gia trước khi có tu sĩ, encounter võ/tiên dài hạn, điều tra/xác thực intel, từng loại cơ duyên, trần linh căn, khóa Linh điền theo Favor/cảnh giới, kinh tế Võ sư/tiên vụ, trần tuyển võ khách, lương hợp đồng, fallback công trình/nghiên cứu của Toàn quyền, determinism giữa một advance dài và nhiều advance ngắn, cùng hồi quy nén event không tràn call stack.
 - Full governance có chế độ phục hồi nhân khẩu sau năm đầu nếu còn dưới 15 người: chuyển Sinh tồn, tích/mua kho 18 tháng, tăng nhẹ hôn phối và sinh sản, ngừng chi võ bị/nghiên cứu; test hồi quy bảo đảm không bán kho về ngưỡng cũ hoặc đốt tiền trong lúc khẩn cấp.
 - Bộ số liệu soak cũ trước cân bằng Full Governance không còn là mốc hiện hành: Toàn quyền nay chủ đích giữ dân số nhỏ và bền vững (mốc 20 → tối đa 45), nên không dùng các run dân số hàng trăm để đánh giá bản build này.
 - Run kiểm chứng Toàn quyền 100 năm `normal-001`: 40 người sống (dưới trần 45), 5.512,1 tiền, kho lương 23,6 tháng, 48 linh thực, Linh điền cấp 1 và một tu sĩ Dẫn Khí còn sống. Tiên lộ đã mở qua sứ giả Thanh Vân môn; tiến độ này xác nhận đường tiên bắt đầu được nhưng không tự phình thành Linh điền cấp 5 hay dân số vô hạn trong một thế kỷ.
@@ -121,7 +122,7 @@ Các nội dung sau **có trong plan nhưng chưa được code**:
 - Event system tổng quát, effect engine và pending event queue dùng chung cho content ngoài tiên duyên; tuyến tiên duyên hiện dùng command/resolver typed riêng.
 - Tiên đạo mở rộng sau Trúc Cơ: Kim Đan trở lên, nhiều tông môn/faction/location, luyện đan-phù-trận chi tiết, chiến đấu tu sĩ và thị trường linh vật động.
 - Traits/modifier/requirement engine có nội dung gameplay thực.
-- Factions, locations, properties.
+- Faction/location nâng cao: di chuyển, tài sản riêng, kinh tế thế lực, chiến tranh và event choice; world map quan hệ/discovery/encounter tự động đã có.
 - English i18n parity đầy đủ; UI v2 hiện expose tiếng Việt và giữ hạ tầng English cho phase sau.
 - Combat tu sĩ, faction/location và nội dung sau Trúc Cơ.
 - Desktop app Tauri.
@@ -130,7 +131,7 @@ Các nội dung sau **có trong plan nhưng chưa được code**:
 
 ### Kết luận chính xác
 
-Project hiện là **MVP chơi được qua terminal và Web UI v2**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo, vertical slice tiên duyên–tu luyện, genealogy và analytics đã tạo thành loop nối tiếp tới Trúc Cơ. Nó chưa là game hoàn chỉnh; phần tiếp theo là content/event phong phú hơn, thế lực tu hành, kinh tế sau Trúc Cơ và English parity.
+Project hiện là **MVP chơi được qua terminal và Web UI v2**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo, vertical slice tiên duyên–tu luyện, world map/faction encounter, genealogy và analytics đã tạo thành loop nối tiếp tới Trúc Cơ. Nó chưa là game hoàn chỉnh; phần tiếp theo là event choice phong phú hơn, thế lực có kinh tế/xung đột riêng, kinh tế sau Trúc Cơ và English parity.
 
 ---
 
@@ -373,21 +374,20 @@ Mỗi entry có tháng, title, description, character liên quan và importance 
 
 ### Test đang có
 
-- 106 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo và read-model UI.
-- Có hồi quy cho guardian deficit, payoff tu sĩ Luyện Khí tầng 4, sức chứa Housing gồm chi tộc, việc xóa nghề phàm bị lưu thừa trên tu sĩ, trần linh căn, điều kiện Linh điền và việc chia nhỏ `advance` không được đổi kết quả mô phỏng.
+- 125 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, world simulation và read-model UI.
+- Có hồi quy cho world-map migration, độ hiếm tiên gia trước khi Phạm gia có tu sĩ, encounter võ/tiên dài hạn, guardian deficit, payoff tu sĩ Luyện Khí tầng 4, sức chứa Housing gồm chi tộc, việc xóa nghề phàm bị lưu thừa trên tu sĩ, trần linh căn, điều kiện Linh điền và việc chia nhỏ `advance` không được đổi kết quả mô phỏng.
 - Có soak/benchmark dài hạn và hồi quy nén hàng trăm nghìn event.
 
 ### Đã xác minh gần nhất
 
 ```text
 npm run typecheck  → pass
-npm test           → 106/106 test pass
+npm test           → 125/125 test pass
 npm run build      → pass
-npm run sites:smoke → pass
-npm run simulation:run -- --interactive --seed normal-001 → Full Governance 100 năm pass
+custom 8-seed audit, advance 120 tháng/lần tới năm 151 → pass (7/8 seed sống tới mốc; audit03 tuyệt tự năm 109)
 ```
 
-Run Full Governance `normal-001` gần nhất tới năm 101 có 40 người sống, một tu sĩ Dẫn Khí và Linh điền cấp 1; không game-over, runaway dân số hay runaway tiên đạo.
+Run Full Governance `normal-001` gần nhất tới năm 151 có 43 người sống, 5 tu sĩ, 225 linh thực, visibility 40,1 và đủ 8 võ gia/2 tiên gia đã lộ diện; không game-over, runaway dân số hay runaway tiên đạo.
 
 ---
 
@@ -408,7 +408,7 @@ Run Full Governance `normal-001` gần nhất tới năm 101 có 40 người s�
 ## 9. Các vấn đề / giới hạn cần nhớ
 
 1. **Đây là MVP có Web UI v2, không phải game hoàn chỉnh.** Nó đã có tuyến tiên duyên first-playable nhưng chưa có combat tu sĩ hay thế giới/faction tu hành đầy đủ.
-2. **Các quyết định hiện có tập trung vào gia tộc/võ đạo.** Chưa có event choice, faction, location hoặc thị trường động.
+2. **World map hiện là lớp discovery/encounter tự động.** Đã có faction, location và relation nhưng chưa có event choice, di chuyển, chiến tranh lãnh thổ hoặc thị trường động giữa các thế lực.
 3. **Hôn nhân/sinh con là prototype logic.** Chưa có pregnancy, chưa chống mọi trường hợp quan hệ phức tạp, và phối ngẫu được đưa ngay vào player family.
 4. **Tên có thể trùng.** Name pool ngắn, nên chronicle có thể có nhiều nhân vật cùng tên.
 5. **`dist/` chỉ là build artifact.** Không chỉnh trực tiếp và không commit.

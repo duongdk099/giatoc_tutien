@@ -30,6 +30,8 @@ export type CultivationAffiliation = "clan" | "sect";
 export type ImmortalIntelStatus = "rumor" | "lead" | "verified" | "false" | "expired" | "resolved";
 export type ImmortalRumorTruth = "scam" | "spirit_herb" | "ancient_trace" | "wandering_cultivator" | "sect_envoy";
 export type InvestigationApproach = "inquire" | "purchase" | "track" | "decode";
+export type WorldFactionKind = "martial_clan" | "immortal_clan";
+export type WorldEncounterKind = "discovery" | "exchange" | "rivalry" | "alliance" | "warning" | "rescue";
 
 export interface RandomState {
   seed: string;
@@ -365,6 +367,49 @@ export interface MarriageState {
   endedAtMonth?: number;
 }
 
+export interface WorldRegionState {
+  id: string;
+  name: string;
+  description: string;
+  x: number;
+  y: number;
+  danger: number;
+  prosperity: number;
+}
+
+export interface WorldFactionState {
+  id: string;
+  name: string;
+  kind: WorldFactionKind;
+  regionId: string;
+  specialty: string;
+  power: number;
+  secrecy: number;
+  discovered: boolean;
+  relation: number;
+  traits: string[];
+  discoveredAtMonth?: number;
+  lastInteractionMonth?: number;
+}
+
+export interface WorldEncounterState {
+  id: string;
+  month: number;
+  factionId: string;
+  kind: WorldEncounterKind;
+  title: string;
+  description: string;
+  outcome: "positive" | "neutral" | "negative";
+  characterIds: CharacterId[];
+}
+
+export interface WorldState {
+  regions: WorldRegionState[];
+  factions: Record<string, WorldFactionState>;
+  encounters: WorldEncounterState[];
+  rng: RandomState;
+}
+
 export interface GameState {
   meta: GameMetaState;
   clock: GameClockState;
@@ -378,6 +423,7 @@ export interface GameState {
   martialArts: Record<string, MartialArtDefinition>;
   immortalIntels: Record<IntelId, ImmortalIntelState>;
   immortalInvestigations: ImmortalInvestigationState[];
+  world: WorldState;
   gameOver?: { reason: "extinct"; month: number };
 }
 

@@ -3,6 +3,7 @@ import {
   type GameCommand, type GameState, type CommandResult, type FamilyState, type RandomState,
   type SaveGame, type FamilyStrategy, type GovernanceMode, type FamilyProjectId, type SupportSupplyId, type FamilyExpertiseId, type FamilyResearchId, type FamilyAssetId, type FamilyVocationalId,
   type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank, type FamilyAnnualSnapshot,
+  type WorldState, type WorldFactionState, type WorldEncounterKind,
 } from "../../domain-common/src/index.js";
 
 const YEAR_ZERO = 1;
@@ -76,6 +77,36 @@ function immortalRandom(state: GameState): RandomState {
 function nextImmortal(state: GameState): number { return nextRandom(immortalRandom(state)); }
 function chanceImmortal(state: GameState, probability: number): boolean { return nextImmortal(state) < Math.max(0, Math.min(1, probability)); }
 function intImmortal(state: GameState, min: number, max: number): number { return Math.floor(nextImmortal(state) * (max - min + 1)) + min; }
+function nextWorld(state: GameState): number { return nextRandom(state.world.rng); }
+function chanceWorld(state: GameState, probability: number): boolean { return nextWorld(state) < Math.max(0, Math.min(1, probability)); }
+
+function createWorld(seed: string): WorldState {
+  const regions = [
+    { id: "nam-son", name: "Nam Sơn", description: "Huyện sơn cước nơi Phạm gia lập nghiệp.", x: 48, y: 72, danger: 2, prosperity: 3 },
+    { id: "thanh-ha", name: "Thanh Hà", description: "Thủy lộ phồn thịnh, thương đội và tiêu cục tụ hội.", x: 24, y: 46, danger: 2, prosperity: 5 },
+    { id: "bac-linh", name: "Bắc Lĩnh", description: "Núi cao nhiều khoáng mạch, võ phái tranh chấp liên miên.", x: 52, y: 18, danger: 4, prosperity: 2 },
+    { id: "dong-nguyen", name: "Đông Nguyên", description: "Đồng bằng rộng, thế gia lâu đời kiểm soát ruộng đất.", x: 78, y: 48, danger: 2, prosperity: 4 },
+    { id: "van-mong", name: "Vân Mộng", description: "Đầm mây biệt lập, thường có truyền thuyết tiên tung.", x: 82, y: 82, danger: 5, prosperity: 1 },
+  ];
+  const specs: Array<[string, string, WorldFactionState["kind"], string, string, number, number, string[]]> = [
+    ["tran-gia", "Trần gia", "martial_clan", "nam-son", "Hộ viện quyền", 1.2, 12, ["trọng tín", "bảo thủ"]],
+    ["luu-tieu-cuc", "Lưu thị Tiêu cục", "martial_clan", "thanh-ha", "Đao pháp và bảo tiêu", 2.1, 8, ["thực dụng", "trọng lợi"]],
+    ["do-gia", "Đỗ gia", "martial_clan", "thanh-ha", "Thủy chiến", 1.7, 15, ["hiếu khách"]],
+    ["vu-mon", "Vũ môn", "martial_clan", "bac-linh", "Ngoại công cương mãnh", 3.4, 18, ["hiếu chiến", "tôn trọng cường giả"]],
+    ["ta-gia", "Tạ gia", "martial_clan", "dong-nguyen", "Kiếm thuật thế gia", 2.8, 20, ["kiêu ngạo", "trọng lễ"]],
+    ["ho-gia", "Hồ gia", "martial_clan", "dong-nguyen", "Ám khí và thương đạo", 2.3, 25, ["kín đáo", "giỏi giao tế"]],
+    ["bach-vien", "Bạch Viên sơn trang", "martial_clan", "bac-linh", "Thân pháp", 4.2, 30, ["trung lập", "ưa tỷ võ"]],
+    ["moc-gia", "Mộc gia", "martial_clan", "van-mong", "Dược võ", 2.6, 38, ["ẩn cư", "giỏi y thuật"]],
+    ["thanh-van-mon", "Thanh Vân môn", "immortal_clan", "van-mong", "Kiếm tu và linh điền", 12, 92, ["thanh quy nghiêm", "trọng căn cốt"]],
+    ["huyen-thuy-cung", "Huyền Thủy cung", "immortal_clan", "thanh-ha", "Thủy pháp và trận đạo", 15, 96, ["cổ xưa", "khó dò"]],
+  ];
+  const factions = Object.fromEntries(specs.map(([id, name, kind, regionId, specialty, power, secrecy, traits], index) => [id, {
+    id, name, kind, regionId, specialty, power: power + (hashSeed(`${seed}|world-power|${id}`) % 20) / 20,
+    secrecy, discovered: kind === "martial_clan" && index < 2, relation: 0, traits,
+    ...(kind === "martial_clan" && index < 2 ? { discoveredAtMonth: 0 } : {}),
+  } satisfies WorldFactionState]));
+  return { regions, factions, encounters: [], rng: createRandomState(`${seed}|world`) };
+}
 
 function clone<T>(value: T): T { return structuredClone(value); }
 function nameOf(character: CharacterState): string { return `${character.identity.familyName} ${character.identity.firstName}`; }
@@ -124,8 +155,8 @@ function event(state: GameState, type: string, payload: Record<string, unknown>)
 
 export function createGame(seed = "normal-001"): GameState {
   const state: GameState = {
-    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 13, gameVersion: "0.13.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path"] },
-    clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [],
+    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 13, gameVersion: "0.13.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path", "world"] },
+    clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [], world: createWorld(seed),
   };
   const specs = [
     ["duc-thanh", "Đức Thành", "male", 1, 52], ["thi-lan", "Thị Lan", "female", 1, 49],
@@ -1455,7 +1486,7 @@ function canWanderingGuideFaintInitiation(state: GameState): boolean {
   const family = state.families[FAMILY_ID];
   return family.immortalPath.contactKind === "wandering_cultivator" && !Object.values(state.characters).some(person => person.status === "alive" && person.cultivation);
 }
-function spiritFieldFavorRequirement(level: number): number { return [0, 0, 15, 30, 50, 70][level] ?? 100; }
+function spiritFieldFavorRequirement(level: number): number { return [0, 0, 10, 20, 35, 55][level] ?? 100; }
 function spiritFieldFavorCost(level: number): number { return [0, 0, 5, 10, 15, 20][level] ?? 100; }
 function spiritFieldCultivationGate(state: GameState, level: number): boolean {
   const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
@@ -1465,11 +1496,17 @@ function spiritFieldCultivationGate(state: GameState, level: number): boolean {
   if (level === 4) return cultivators.some(person => person.cultivation?.realm === "qi_refining");
   return cultivators.some(person => person.cultivation?.realm === "qi_refining" && person.cultivation.layer >= 4);
 }
-function spiritFoodDemand(person: CharacterState): number {
+function spiritFoodBaseDemand(person: CharacterState): number {
   const cultivation = person.cultivation;
   if (!cultivation) return 0;
-  const base = cultivation.realm === "awakening" || cultivation.realm === "qi_sensing" ? 1 : cultivation.realm === "foundation_establishment" ? 20 : cultivation.layer <= 3 ? 2 : cultivation.layer <= 6 ? 4 : 8;
-  return cultivation.duty === "cultivate" ? Math.ceil(base * 1.5) : base;
+  return cultivation.realm === "awakening" || cultivation.realm === "qi_sensing" ? 1 : cultivation.realm === "foundation_establishment" ? 20 : cultivation.layer <= 3 ? 2 : cultivation.layer <= 6 ? 4 : 8;
+}
+function spiritFoodDemandForDuty(person: CharacterState, duty: CultivationDuty): number {
+  const base = spiritFoodBaseDemand(person);
+  return duty === "cultivate" ? Math.ceil(base * 1.5) : base;
+}
+function spiritFoodDemand(person: CharacterState): number {
+  return spiritFoodDemandForDuty(person, person.cultivation?.duty ?? "cultivate");
 }
 function guardianPower(state: GameState): number {
   return Object.values(state.characters)
@@ -1488,8 +1525,9 @@ function processImmortalRumors(state: GameState, events: DomainEvent[]): void {
   }
   const hasCultivator = Object.values(state.characters).some(person => person.status === "alive" && person.cultivation);
   const seekingSponsor = family.immortalPath.unlocked && !hasCultivator;
-  if (state.clock.totalMonths < 120 || (family.immortalPath.unlocked && !seekingSponsor)) return;
-  const rumorCooldown = seekingSponsor ? IMMORTAL_RUMOR_COOLDOWN_MONTHS * 2 : IMMORTAL_RUMOR_COOLDOWN_MONTHS;
+  if (state.clock.totalMonths < 120) return;
+  const establishedPath = family.immortalPath.unlocked && hasCultivator;
+  const rumorCooldown = seekingSponsor ? IMMORTAL_RUMOR_COOLDOWN_MONTHS * 2 : establishedPath ? IMMORTAL_RUMOR_COOLDOWN_MONTHS * 4 : IMMORTAL_RUMOR_COOLDOWN_MONTHS;
   if (family.immortalPath.lastRumorMonth !== undefined && state.clock.totalMonths - family.immortalPath.lastRumorMonth < rumorCooldown) return;
   const living = Object.values(state.characters).filter(person => person.status === "alive");
   const hasTrader = living.some(person => person.occupation === "trader");
@@ -1497,7 +1535,7 @@ function processImmortalRumors(state: GameState, events: DomainEvent[]): void {
   const hasJianghu = family.lastJianghuExpeditionMonth !== undefined || family.lastMartialTournamentMonth !== undefined;
   const qualified = (hasTrader && (family.reputation >= 25 || family.projects.caravan >= 1))
     || hasScholar || hasJianghu || (family.morality >= 70 && living.some(person => person.attributes.luck >= 20));
-  if (!qualified || !chanceImmortal(state, .10)) return;
+  if (!qualified || !chanceImmortal(state, establishedPath ? .04 : .10)) return;
   const source = hasJianghu ? "jianghu" : hasScholar ? "scholar" : hasTrader ? "trade" : "fortune";
   const roll = nextImmortal(state);
   const truth: ImmortalRumorTruth = roll < .28 ? "scam" : roll < .48 ? "spirit_herb" : roll < .68 ? "ancient_trace" : roll < .88 ? "wandering_cultivator" : "sect_envoy";
@@ -1545,7 +1583,8 @@ function assignAutonomousCultivationDuties(state: GameState, events: DomainEvent
     if (person) { desired.set(person.id, duty); used.add(person.id); }
   };
   const confirmedCandidates = Object.values(state.characters).filter(person => person.status === "alive" && !person.cultivation && person.spiritualAptitudeRevealed && (person.spiritualAptitude === "low" || person.spiritualAptitude === "medium" || person.spiritualAptitude === "high"));
-  const demand = cultivators.reduce((sum, person) => sum + spiritFoodDemand(person), 0);
+  const baseDemand = cultivators.reduce((sum, person) => sum + spiritFoodBaseDemand(person), 0);
+  const cultivationDemand = cultivators.reduce((sum, person) => sum + spiritFoodDemandForDuty(person, "cultivate"), 0);
   const currentFocus = family.autonomousCultivationFocusId ? state.characters[family.autonomousCultivationFocusId] : undefined;
   const focus = currentFocus?.status === "alive" && currentFocus.cultivation && cultivationBreakthroughTarget(currentFocus) && supportsCultivationTarget(currentFocus, cultivationBreakthroughTarget(currentFocus)!)
     ? currentFocus
@@ -1554,24 +1593,47 @@ function assignAutonomousCultivationDuties(state: GameState, events: DomainEvent
   const focusTarget = focus ? cultivationBreakthroughTarget(focus) : undefined;
   const breakthroughCost = focusTarget?.cost ?? 0;
   const focusHasProgress = Boolean(focus && focusTarget && focus.cultivation!.progress >= focusTarget.progress);
-  const reserveTarget = breakthroughCost;
+  const reserveTarget = Math.max(breakthroughCost, cultivationDemand * 6);
   const savingForBreakthrough = Boolean(focus && family.spiritFood < reserveTarget);
-  const supplyCrisis = family.spiritFood < demand * 2 || cultivators.some(person => person.cultivation!.shortageMonths > 0);
+  const hasShortage = cultivators.some(person => person.cultivation!.shortageMonths > 0);
+  const recoveryLowWater = Math.max(baseDemand * 2, reserveTarget * .5);
+  if (family.spiritFood < recoveryLowWater || hasShortage) family.flags.immortalSupplyRecoveryActive = true;
+  else if (family.spiritFood >= reserveTarget && !hasShortage) delete family.flags.immortalSupplyRecoveryActive;
+  const supplyCrisis = Boolean(family.flags.immortalSupplyRecoveryActive);
+  const reserveLow = family.spiritFood < reserveTarget;
+  if (path.visibility >= 65) family.flags.immortalConcealmentActive = true;
+  else if (path.visibility <= 40) delete family.flags.immortalConcealmentActive;
+  const concealing = Boolean(family.flags.immortalConcealmentActive);
   if (supplyCrisis) take("spirit_farming", path.spiritFieldLevel > 0);
-  take("guard", path.visibility >= 25 && !supplyCrisis);
-  if (!supplyCrisis) take("spirit_farming", path.spiritFieldLevel > 0 && (savingForBreakthrough || path.spiritFieldLevel * 2 < demand * 1.25));
+  take("conceal", concealing && !supplyCrisis);
   take("teach", confirmedCandidates.length > 0 && !supplyCrisis);
-  take("conceal", path.visibility >= 65 && !supplyCrisis);
-  for (const person of residents) if (!desired.has(person.id)) desired.set(person.id, savingForBreakthrough && (person.id !== focus?.id || focusHasProgress || supplyCrisis) ? "spirit_farming" : "cultivate");
-  for (const person of cultivators.filter(candidate => candidate.cultivation!.affiliation === "sect")) desired.set(person.id, path.favor < 40 || savingForBreakthrough && (person.id !== focus?.id || focusHasProgress || supplyCrisis) ? "sect_service" : "cultivate");
+  take("guard", path.visibility >= 25 && !supplyCrisis);
+  if (!supplyCrisis) take("spirit_farming", path.spiritFieldLevel > 0 && (reserveLow || path.spiritFieldLevel * 2 < baseDemand));
+  for (const person of residents) {
+    if (desired.has(person.id)) continue;
+    const target = cultivationBreakthroughTarget(person);
+    const canAdvance = Boolean(target && supportsCultivationTarget(person, target));
+    desired.set(person.id, !canAdvance || savingForBreakthrough && (person.id !== focus?.id || focusHasProgress || supplyCrisis) ? path.spiritFieldLevel > 0 ? "spirit_farming" : "guard" : "cultivate");
+  }
+  for (const person of cultivators.filter(candidate => candidate.cultivation!.affiliation === "sect")) {
+    const target = cultivationBreakthroughTarget(person);
+    const canAdvance = Boolean(target && supportsCultivationTarget(person, target));
+    desired.set(person.id, concealing ? canAdvance ? "cultivate" : "teach"
+      : !canAdvance || path.favor < 40 || savingForBreakthrough && (person.id !== focus?.id || focusHasProgress || supplyCrisis) ? "sect_service" : "cultivate");
+  }
   const changed: CharacterId[] = [];
   for (const [id, duty] of desired) {
-    const cultivation = state.characters[id].cultivation!;
+    const person = state.characters[id]; const cultivation = person.cultivation!;
     if (cultivation.duty === duty) continue;
+    const changedAt = Number(person.metadata.autonomousCultivationDutySinceMonth);
+    const urgentRecovery = supplyCrisis && (duty === "spirit_farming" || duty === "sect_service");
+    const urgentConcealment = concealing && (duty === "conceal" || duty === "teach");
+    if (Number.isFinite(changedAt) && state.clock.totalMonths - changedAt < 6 && !urgentRecovery && !urgentConcealment) continue;
     cultivation.duty = duty; changed.push(id);
+    person.metadata.autonomousCultivationDutySinceMonth = state.clock.totalMonths;
     events.push(event(state, "CULTIVATION_DUTY_CHANGED", { characterId: id, duty, autonomous: true }));
   }
-  if (changed.length) recordDecision(state, events, "steward", "Điều phối tiên đạo", `Cân bằng tu luyện, truyền pháp, linh thực và mức chú ý ${round2(path.visibility)}/100.`, changed);
+  if (changed.length) recordDecision(state, events, "steward", "Điều phối tiên đạo", `${concealing ? "Đang ẩn nhánh tu hành; " : ""}cân bằng tu luyện, truyền pháp, dự trữ ${round2(family.spiritFood)}/${round2(reserveTarget)} linh thực và mức chú ý ${round2(path.visibility)}/100.`, changed);
 }
 
 function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]): void {
@@ -1610,14 +1672,15 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   if (!family.immortalPath.unlocked) return;
   assignAutonomousCultivationDuties(state, events);
   family = state.families[FAMILY_ID];
-  if (family.immortalPath.visibility >= 65 && family.immortalPath.favor >= 1) {
+  const favorReserve = family.immortalPath.spiritFieldLevel < 5 ? spiritFieldFavorRequirement(family.immortalPath.spiritFieldLevel + 1) : 0;
+  if (family.immortalPath.visibility >= 65 && family.immortalPath.favor >= favorReserve + 1) {
     family.immortalPath.favor = round2(family.immortalPath.favor - 1);
     family.immortalPath.visibility = Math.max(0, family.immortalPath.visibility - 2);
-    events.push(event(state, "IMMORTAL_VISIBILITY_MITIGATED", { favorCost: 1, visibility: family.immortalPath.visibility, autonomous: true }));
+    events.push(event(state, "IMMORTAL_VISIBILITY_MITIGATED", { favorCost: 1, favorReserve, visibility: family.immortalPath.visibility, autonomous: true }));
   }
 
   const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
-  const totalDemand = cultivators.reduce((sum, person) => sum + spiritFoodDemand(person), 0);
+  const totalDemand = cultivators.reduce((sum, person) => sum + spiritFoodDemandForDuty(person, "cultivate"), 0);
   const fieldLevel = family.immortalPath.spiritFieldLevel; const fieldCost = SPIRIT_FIELD_BASE_COST * (fieldLevel + 1); const fieldContribution = 100 * (fieldLevel + 1);
   const fieldProduction = fieldLevel * 2;
   const needsField = fieldLevel < 5 && ((cultivators.length === 0 && fieldLevel === 0) || (cultivators.length > 0 && (fieldLevel === 0 || fieldProduction < totalDemand * 1.25 || family.spiritFood < totalDemand * 12)));
@@ -1740,20 +1803,21 @@ function processImmortalDaily(state: GameState, events: DomainEvent[]): void {
 function processCultivationMonth(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID]; const path = family.immortalPath;
   if (!path.unlocked) return;
+  const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
+  const largestBreakthroughCost = Math.max(0, ...cultivators.map(person => {
+    const target = cultivationBreakthroughTarget(person);
+    return target && supportsCultivationTarget(person, target) ? target.cost : 0;
+  }));
+  if (cultivators.length === 0 && path.visibility > 0) path.visibility = Math.max(0, path.visibility - 1);
   let worldlyServiceCapacity = Math.max(0, 20 + family.reputation + family.influence * 5 + family.projects.caravan * 20);
   if (path.spiritFieldLevel > 0) {
-    const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
     const keepers = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation?.duty === "spirit_farming" && person.cultivation.affiliation === "clan");
     const demand = cultivators.reduce((sum, person) => sum + spiritFoodDemand(person), 0);
-    const largestBreakthroughCost = Math.max(0, ...cultivators.map(person => {
-      const target = cultivationBreakthroughTarget(person);
-      return target && supportsCultivationTarget(person, target) ? target.cost : 0;
-    }));
     // Production happens before this month's upkeep. Keep one extra gross
     // month in storage so the next autonomous review can still see its
     // protected one-month reserve after upkeep and duty support settle.
     const storageTarget = Math.max(36, demand * 24 + path.spiritFieldLevel * 24, largestBreakthroughCost + demand * 2);
-    const keeperBonus = Math.min(.9, keepers.reduce((sum, person) => sum + aptitudeFieldBonus(person.spiritualAptitude), 0));
+    const keeperBonus = Math.min(1.5, keepers.reduce((sum, person) => sum + aptitudeFieldBonus(person.spiritualAptitude) + Math.max(0, cultivationPower(person) - 1) * .05, 0));
     const potential = path.spiritFieldLevel * (cultivators.length ? 2 : .5) * (1 + keeperBonus);
     const produced = round2(Math.max(0, Math.min(potential, storageTarget - family.spiritFood)));
     if (produced > 0) {
@@ -1782,7 +1846,8 @@ function processCultivationMonth(state: GameState, events: DomainEvent[]): void 
     if (cultivation.breakthrough || cultivation.daoInjuryMonths > 0) continue;
     const affiliation = cultivation.affiliation === "sect" ? 1.15 : 1;
     const dutyMultiplier = cultivation.duty === "cultivate" ? 1 : cultivation.duty === "sect_service" ? .65 : cultivation.duty === "teach" ? .35 : .2;
-    cultivation.progress = round2(cultivation.progress + aptitudeMultiplier(person.spiritualAptitude) * affiliation * dutyMultiplier);
+    const target = cultivationBreakthroughTarget(person);
+    if (target && supportsCultivationTarget(person, target)) cultivation.progress = round2(cultivation.progress + aptitudeMultiplier(person.spiritualAptitude) * affiliation * dutyMultiplier);
     let dutyContribution = cultivation.duty === "cultivate" ? .2 : cultivation.duty === "conceal" ? 1 : cultivation.duty === "spirit_farming" ? 1 + cultivationPower(person) * .25 : .5;
     if (cultivation.duty === "sect_service") {
       const stipend = round2(2 + cultivationPower(person) * 2);
@@ -1807,6 +1872,8 @@ function processCultivationMonth(state: GameState, events: DomainEvent[]): void 
     }
     grantContribution(state, person, dutyContribution);
   }
+  const residentConcealer = cultivators.some(person => person.cultivation?.affiliation === "clan" && person.cultivation.duty === "conceal");
+  if (family.flags.immortalConcealmentActive && !residentConcealer && path.visibility > 0) path.visibility = Math.max(0, path.visibility - .5);
   if (path.visibility >= 25 && (path.lastThreatMonth === undefined || state.clock.totalMonths - path.lastThreatMonth >= 12) && chanceImmortal(state, .03 + path.visibility * .001)) {
     path.lastThreatMonth = state.clock.totalMonths;
     const guard = guardianPower(state); const severity = Math.max(0, Math.ceil(path.visibility / 20) - Math.floor(guard));
@@ -1814,9 +1881,91 @@ function processCultivationMonth(state: GameState, events: DomainEvent[]): void 
       family.prestige = round2(family.prestige + 2); path.visibility = Math.max(0, path.visibility - 3);
       events.push(event(state, "IMMORTAL_THREAT_DETERRED", { guardianPower: guard, visibility: path.visibility }));
     } else {
-      const spiritLoss = Math.min(family.spiritFood, severity * 3); const moneyLoss = Math.min(family.treasury, severity * 30);
+      const protectedSpirit = Math.max(largestBreakthroughCost, cultivators.reduce((sum, person) => sum + spiritFoodBaseDemand(person), 0) * 2);
+      const spiritLoss = Math.min(Math.max(0, family.spiritFood - protectedSpirit), severity * 3); const moneyLoss = Math.min(family.treasury, severity * 30);
       family.spiritFood = round2(family.spiritFood - spiritLoss); family.treasury = round2(family.treasury - moneyLoss); path.visibility = Math.min(100, path.visibility + 2);
-      events.push(event(state, "IMMORTAL_PRESSURE_SUFFERED", { severity, spiritLoss, moneyLoss, guardianPower: guard }));
+      events.push(event(state, "IMMORTAL_PRESSURE_SUFFERED", { severity, spiritLoss, protectedSpirit, moneyLoss, guardianPower: guard }));
+    }
+  }
+}
+
+function recordWorldEncounter(state: GameState, events: DomainEvent[], faction: WorldFactionState, kind: WorldEncounterKind, title: string, description: string, outcome: "positive" | "neutral" | "negative", characterIds: CharacterId[], type: string): void {
+  const encounter = { id: `world-${state.clock.totalMonths}-${state.world.encounters.length}`, month: state.clock.totalMonths, factionId: faction.id, kind, title, description, outcome, characterIds };
+  state.world.encounters.push(encounter);
+  if (state.world.encounters.length > 100) state.world.encounters.splice(0, state.world.encounters.length - 100);
+  faction.lastInteractionMonth = state.clock.totalMonths;
+  history(state, "major_event", title, description, characterIds, faction.kind === "immortal_clan" ? 5 : 3);
+  events.push(event(state, type, { factionId: faction.id, factionName: faction.name, kind, outcome, characterIds }));
+}
+
+function processWorld(state: GameState, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID];
+  const living = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member");
+  const cultivators = living.filter(person => person.cultivation);
+  const martialTeam = living.filter(person => !person.cultivation).sort((a, b) => martialTier(b) - martialTier(a) || b.skills.martialArts - a.skills.martialArts).slice(0, 3);
+  const immortalTeam = [...cultivators].sort((a, b) => cultivationPower(b) - cultivationPower(a)).slice(0, 3);
+  if (state.clock.totalMonths % 12 === 0) {
+    for (const faction of Object.values(state.world.factions)) {
+      const growth = faction.kind === "immortal_clan" ? .01 : .02 + nextWorld(state) * .04;
+      faction.power = round2(Math.min(faction.kind === "immortal_clan" ? 30 : 12, faction.power + growth));
+    }
+  }
+
+  const hiddenMartial = Object.values(state.world.factions).filter(faction => faction.kind === "martial_clan" && !faction.discovered);
+  if (hiddenMartial.length && chanceWorld(state, .025 + Math.min(.06, family.information * .002 + family.reputation * .0005 + family.projects.caravan * .005))) {
+    const faction = hiddenMartial[Math.floor(nextWorld(state) * hiddenMartial.length)]!;
+    faction.discovered = true; faction.discoveredAtMonth = state.clock.totalMonths;
+    family.information = round2(family.information + 1);
+    recordWorldEncounter(state, events, faction, "discovery", `Biết đến ${faction.name}`, `Thương lộ và tin giang hồ giúp Phạm gia xác định ${faction.name} tại ${state.world.regions.find(region => region.id === faction.regionId)?.name}.`, "neutral", martialTeam.map(person => person.id), "WORLD_MARTIAL_FACTION_DISCOVERED");
+  }
+
+  if (state.clock.totalMonths >= 120) {
+    const hiddenImmortal = Object.values(state.world.factions).filter(faction => faction.kind === "immortal_clan" && !faction.discovered);
+    const ownImmortalPower = immortalTeam.reduce((sum, person) => sum + cultivationPower(person), 0);
+    const discoveryChance = cultivators.length ? .012 + Math.min(.035, ownImmortalPower * .002 + family.immortalPath.legacy * .0002)
+      : family.immortalPath.unlocked ? .002 : .00015;
+    if (hiddenImmortal.length && chanceWorld(state, discoveryChance)) {
+      const faction = hiddenImmortal[Math.floor(nextWorld(state) * hiddenImmortal.length)]!;
+      faction.discovered = true; faction.discoveredAtMonth = state.clock.totalMonths;
+      family.immortalPath.visibility = Math.min(100, family.immortalPath.visibility + 2);
+      recordWorldEncounter(state, events, faction, "discovery", `Thoáng thấy ${faction.name}`, `${immortalTeam[0] ? nameOf(immortalTeam[0]) : "Người của Phạm gia"} lần theo linh khí và nhận ra dấu vết của một thế lực ẩn: ${faction.name}.`, "neutral", immortalTeam.map(person => person.id), "WORLD_IMMORTAL_FACTION_DISCOVERED");
+    }
+  }
+
+  const martialFactions = Object.values(state.world.factions).filter(faction => faction.kind === "martial_clan" && faction.discovered && (faction.lastInteractionMonth === undefined || state.clock.totalMonths - faction.lastInteractionMonth >= 18));
+  if (martialTeam.length && martialFactions.length && chanceWorld(state, .045)) {
+    const faction = martialFactions[Math.floor(nextWorld(state) * martialFactions.length)]!;
+    const roll = nextWorld(state); const ownPower = martialTeam.reduce((sum, person) => sum + martialTier(person) + person.skills.martialArts / 250, 0);
+    if (roll < .4) {
+      faction.relation = Math.min(100, faction.relation + 5); family.prestige = round2(family.prestige + 2);
+      for (const person of martialTeam) { person.skills.martialArts += 1; grantContribution(state, person, 5); }
+      recordWorldEncounter(state, events, faction, "exchange", `Luận võ với ${faction.name}`, `${martialTeam.map(nameOf).join(", ")} trao đổi chiêu thức ${faction.specialty}, đôi bên đều có thu hoạch.`, "positive", martialTeam.map(person => person.id), "WORLD_MARTIAL_EXCHANGE");
+    } else if (roll < .72) {
+      const won = ownPower >= faction.power || chanceWorld(state, Math.min(.8, .25 + ownPower / Math.max(1, faction.power) * .25));
+      faction.relation = Math.max(-100, faction.relation + (won ? 2 : -4)); family.prestige = round2(Math.max(0, family.prestige + (won ? 4 : -1)));
+      if (!won && martialTeam[0]) martialTeam[0].healthConditions.push({ id: "injury", severity: 2, remainingMonths: 2 });
+      recordWorldEncounter(state, events, faction, "rivalry", `${won ? "Thắng" : "Thua"} trận tỷ võ với ${faction.name}`, `${martialTeam.map(nameOf).join(", ")} ${won ? "giành phần hơn" : "chịu thất thế"} trong một cuộc tranh phong có giới hạn.`, won ? "positive" : "negative", martialTeam.map(person => person.id), "WORLD_MARTIAL_RIVALRY");
+    } else {
+      const revenue = round2(20 + family.projects.caravan * 10 + faction.power * 5);
+      faction.relation = Math.min(100, faction.relation + 4); family.treasury = round2(family.treasury + revenue); family.reputation = round2(family.reputation + 2);
+      recordWorldEncounter(state, events, faction, "alliance", `Hợp tác với ${faction.name}`, `${martialTeam.map(nameOf).join(", ")} cùng ${faction.name} hộ tống một chuyến hàng, mang về ${revenue} tiền.`, "positive", martialTeam.map(person => person.id), "WORLD_MARTIAL_ALLIANCE");
+    }
+  }
+
+  const immortalFactions = Object.values(state.world.factions).filter(faction => faction.kind === "immortal_clan" && faction.discovered && (faction.lastInteractionMonth === undefined || state.clock.totalMonths - faction.lastInteractionMonth >= 30));
+  if (immortalTeam.length && immortalFactions.length && chanceWorld(state, .025)) {
+    const faction = immortalFactions[Math.floor(nextWorld(state) * immortalFactions.length)]!;
+    const roll = nextWorld(state); const teamPower = immortalTeam.reduce((sum, person) => sum + cultivationPower(person), 0);
+    if (roll < .5) {
+      faction.relation = Math.min(100, faction.relation + 4); family.immortalPath.legacy = round2(family.immortalPath.legacy + 2); family.spiritFood = round2(family.spiritFood + 6);
+      for (const person of immortalTeam) if (cultivationBreakthroughTarget(person) && supportsCultivationTarget(person, cultivationBreakthroughTarget(person)!)) person.cultivation!.progress = round2(person.cultivation!.progress + 2);
+      recordWorldEncounter(state, events, faction, "exchange", `Luận đạo với ${faction.name}`, `${immortalTeam.map(nameOf).join(", ")} đổi một phần đạo lý và linh thực với ${faction.name}.`, "positive", immortalTeam.map(person => person.id), "WORLD_IMMORTAL_DAO_EXCHANGE");
+    } else if (roll < .8 || teamPower < faction.power * .4) {
+      faction.relation = Math.max(-100, faction.relation - 3); family.immortalPath.visibility = Math.min(100, family.immortalPath.visibility + 3);
+      recordWorldEncounter(state, events, faction, "warning", `${faction.name} cảnh cáo`, `${faction.name} yêu cầu Phạm gia không vượt qua ranh giới linh mạch; đội tu sĩ chủ động lui về.`, "negative", immortalTeam.map(person => person.id), "WORLD_IMMORTAL_WARNING");
+    } else {
+      faction.relation = Math.min(100, faction.relation + 7); family.immortalPath.favor = round2(Math.min(100, family.immortalPath.favor + 4)); family.spiritFood = round2(family.spiritFood + 12);
+      recordWorldEncounter(state, events, faction, "rescue", `Cứu viện người của ${faction.name}`, `${immortalTeam.map(nameOf).join(", ")} hóa giải một lần linh thú tập kích và kết thiện duyên với ${faction.name}.`, "positive", immortalTeam.map(person => person.id), "WORLD_IMMORTAL_RESCUE");
     }
   }
 }
@@ -1871,7 +2020,7 @@ function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
   if (needsAutonomyReplan(state, events, monthEventStart)) { syncStewards(state, events); reviewAutonomousStrategy(state, events, true); processStewardAssignments(state, events); processFullAutonomyDecisions(state, events); }
   investMartialTreasury(state, events); processSpecialistProfessions(state, events); processResearch(state, events);
   processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
-  processImmortalRumors(state, events); processAutonomousImmortalPath(state, events); processCultivationMonth(state, events);
+  processImmortalRumors(state, events); processAutonomousImmortalPath(state, events); processCultivationMonth(state, events); processWorld(state, events);
   if (state.clock.totalMonths % 12 === 0) recordAnnualSnapshot(state);
   invalidateFamilyEffects(state);
   if (events.length >= 5000) compactAdvanceEvents(events);
@@ -2563,6 +2712,7 @@ export function assertInvariants(state: GameState): void {
   if (!Array.isArray(state.teachingAssignments)) throw new Error("Game state has no teaching assignments.");
   if (!Array.isArray(state.marriages)) throw new Error("Game state has no marriage registry.");
   if (!state.immortalIntels || !Array.isArray(state.immortalInvestigations)) throw new Error("Game state has no immortal-path state.");
+  if (!state.world || !Array.isArray(state.world.regions) || !state.world.factions || !Array.isArray(state.world.encounters)) throw new Error("Game state has no world map state.");
   for (const character of Object.values(state.characters)) {
     if (!state.families[character.familyId]) throw new Error(`Character ${character.id} has no family.`);
     if (!Array.isArray(character.spouseIds)) throw new Error(`Character ${character.id} has no spouse list.`);
@@ -2580,6 +2730,7 @@ export function assertInvariants(state: GameState): void {
   if (family && Object.values(family.vocationalTraditions).some(track => !Number.isFinite(track.xp) || !Number.isFinite(track.totalXp) || !Number.isInteger(track.level) || track.xp < 0 || track.totalXp < 0 || track.level < 0 || track.level > 5)) throw new Error("Family vocational traditions are invalid.");
   if (family && !RANK_ORDER.includes(family.lineage.highestMartialRank)) throw new Error("Family martial lineage is invalid.");
   if (family && (!family.immortalPath || family.immortalPath.spiritFieldLevel < 0 || family.immortalPath.spiritFieldLevel > 5 || family.immortalPath.favor < 0 || family.immortalPath.favor > 100 || family.immortalPath.visibility < 0 || family.immortalPath.visibility > 100)) throw new Error("Family immortal path is invalid.");
+  if (state.world && Object.values(state.world.factions).some(faction => faction.relation < -100 || faction.relation > 100 || faction.power < 0 || faction.secrecy < 0 || faction.secrecy > 100)) throw new Error("World faction state is invalid.");
   if (!state.gameOver && family && state.characters[family.leaderId]?.status !== "alive") throw new Error("A living family must have a living leader.");
 }
 
@@ -2592,6 +2743,13 @@ export function loadSave(json: string): GameState {
   state.marriages ??= [];
   state.immortalIntels ??= {} as Record<IntelId, ImmortalIntelState>;
   state.immortalInvestigations ??= [];
+  state.meta.enabledModules ??= [];
+  if (!state.meta.enabledModules.includes("world")) state.meta.enabledModules.push("world");
+  state.world ??= createWorld(state.meta.seed);
+  state.world.regions ??= createWorld(state.meta.seed).regions;
+  state.world.factions ??= createWorld(state.meta.seed).factions;
+  state.world.encounters ??= [];
+  state.world.rng ??= createRandomState(`${state.meta.seed}|world`);
   for (const family of Object.values(state.families)) {
     const legacy = family as FamilyState & { warehouse?: { fruit: number; meat: number; rice: number; fruitSeeds: number } };
     if (legacy.warehouse) {

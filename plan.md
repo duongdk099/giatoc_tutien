@@ -2018,15 +2018,43 @@ Không random cấu trúc quá mạnh trong prototype.
 
 * huyện nha;
 * thương hội;
-* Trần gia;
-* tiêu cục địa phương;
-* võ quán;
-* nhóm lữ khách;
-* thế lực tu hành ẩn.
+* tám võ gia: Trần gia, Lưu thị Tiêu cục, Đỗ gia, Vũ môn, Tạ gia, Hồ gia, Bạch Viên sơn trang và Mộc gia;
+* hai thế lực tu hành ẩn: Thanh Vân môn và Huyền Thủy cung.
 
-Không cần simulate sâu tất cả faction.
+Mỗi faction MVP có:
 
-Chỉ cần relation và event hooks.
+* khu vực hoạt động;
+* sở trường, power, secrecy và traits;
+* trạng thái đã phát hiện;
+* relation với Phạm gia;
+* thời điểm phát hiện và lần tương tác gần nhất.
+
+Võ gia mở dần qua thương lộ, information, reputation và công trình caravan. Tiên gia có xác suất xuất hiện cực thấp trước khi Phạm gia có người tu tiên; sau khi có tu sĩ, tu vi và immortal legacy tăng khả năng nhìn thấy những thế lực ẩn.
+
+World simulation dùng RNG stream riêng có trong save để không làm lệch chuỗi sinh–tử–hôn nhân–võ đạo. Encounter được lưu tối đa 100 bản ghi và đồng thời ghi vào biên niên:
+
+* võ đạo: luận võ, tỷ võ, hộ tống/liên minh;
+* tiên đạo: luận đạo, cảnh cáo biên giới linh mạch, cứu viện.
+
+Mỗi đội encounter tự chọn tối đa ba thành viên phù hợp. Kết quả có thể thay đổi relation, prestige, reputation, treasury, kỹ năng võ, contribution, Favor, visibility, tiến độ tu luyện và linh thực.
+
+Đây vẫn là lớp world MVP: chưa có di chuyển từng ngày, chiến tranh chiếm đất, kinh tế faction độc lập hoặc event choice tương tác.
+
+---
+
+## 25.4. Bản đồ thiên hạ MVP
+
+Năm vùng đang được mô phỏng:
+
+| Vùng | Vai trò |
+|---|---|
+| Nam Sơn | quê nhà Phạm gia, độ nguy hiểm thấp |
+| Thanh Hà | thương lộ và thủy vận phồn thịnh |
+| Bắc Lĩnh | núi cao, khoáng mạch và võ phái mạnh |
+| Đông Nguyên | đồng bằng do các thế gia lâu đời chi phối |
+| Vân Mộng | vùng biệt lập, nguy hiểm cao và thường có tiên tung |
+
+Web UI có route `/world/map`, hiển thị vùng đất, thế lực đã biết, số thế lực còn ẩn, quan hệ/sức mạnh và 12 encounter gần nhất. Save cũ chưa có world state được dựng map deterministic từ seed khi load.
 
 ---
 

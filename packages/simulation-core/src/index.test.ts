@@ -39,6 +39,28 @@ describe("simulation core", () => {
     expect(loadSave(serializeSave(state))).toEqual(state);
   });
 
+  it("records one deterministic annual analytics snapshot per year boundary", () => {
+    const initial = createGame("annual-analytics");
+    const oneShot = execute(initial, { type: "ADVANCE_TIME", months: 36 }).state;
+    let chunked = structuredClone(initial);
+    for (let index = 0; index < 36; index += 1) chunked = execute(chunked, { type: "ADVANCE_TIME", months: 1 }).state;
+    const analytics = oneShot.families[oneShot.playerFamilyId].analytics;
+    expect(analytics.trackingSinceMonth).toBe(0);
+    expect(analytics.annual.map(item => item.month)).toEqual([0, 12, 24, 36]);
+    expect(analytics).toEqual(chunked.families[chunked.playerFamilyId].analytics);
+  });
+
+  it("migrates a version-twelve save with a truthful analytics baseline", () => {
+    const state = execute(createGame("analytics-migration"), { type: "ADVANCE_TIME", months: 30 }).state;
+    delete (state.families[state.playerFamilyId] as Partial<typeof state.families[typeof state.playerFamilyId]>).analytics;
+    const loaded = loadSave(JSON.stringify({ schemaVersion: 12, gameVersion: "0.12.0", state }));
+    const analytics = loaded.families[loaded.playerFamilyId].analytics;
+    expect(loaded.meta).toMatchObject({ schemaVersion: 13, gameVersion: "0.13.0" });
+    expect(analytics.trackingSinceMonth).toBe(30);
+    expect(analytics.annual).toHaveLength(1);
+    expect(analytics.annual[0]).toMatchObject({ year: loaded.clock.year, month: 30 });
+  });
+
   it("uses one macro food reserve and starts the immortal-path spirit food reserve empty", () => {
     const state = createGame("macro-food");
     const family = state.families[state.playerFamilyId];
@@ -96,7 +118,7 @@ describe("simulation core", () => {
     delete (state.families[state.playerFamilyId] as Partial<typeof state.families[typeof state.playerFamilyId]>).lineage;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 3, gameVersion: "0.3.0", state }));
     expect(loaded.families[loaded.playerFamilyId].lineage.highestMartialRank).toBe("bone_strengthening");
-    expect(loaded.meta.schemaVersion).toBe(12);
+    expect(loaded.meta.schemaVersion).toBe(13);
   });
 
   it("migrates one-spouse saves into a reciprocal marriage registry", () => {
@@ -701,7 +723,7 @@ describe("simulation core", () => {
       delete (person as Partial<typeof person>).spiritualAptitudeRevealed;
     }
     const loaded = loadSave(JSON.stringify({ schemaVersion: 10, gameVersion: "0.10.0", state }));
-    expect(loaded.meta).toMatchObject({ schemaVersion: 12, gameVersion: "0.12.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 13, gameVersion: "0.13.0" });
     expect(loaded.immortalIntels).toEqual({});
     expect(loaded.families[loaded.playerFamilyId].immortalPath).toMatchObject({ unlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0 });
     expect(Object.values(loaded.characters).every(person => person.spiritualAptitude && person.spiritualAptitudeRevealed === false)).toBe(true);
@@ -995,7 +1017,7 @@ describe("simulation core", () => {
     const servant = Object.values(hired.characters).find(person => person.servantEmployment)!;
     delete servant.servantEmployment!.monthlyWage; delete servant.servantEmployment!.contractKind;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 11, gameVersion: "0.11.0", state: hired }));
-    expect(loaded.meta).toMatchObject({ schemaVersion: 12, gameVersion: "0.12.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 13, gameVersion: "0.13.0" });
     expect(loaded.characters[servant.id].servantEmployment).toMatchObject({ monthlyWage: 1, contractKind: "household" });
   });
 

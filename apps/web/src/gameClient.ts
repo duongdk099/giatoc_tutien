@@ -8,8 +8,20 @@ export interface GameResult {
   cancelled?: boolean;
 }
 
-interface Pending {
-  resolve: (result: GameResult) => void;
+type WorkerRequest =
+  | { type: "CREATE"; seed: string }
+  | { type: "COMMAND"; command: GameCommand }
+  | { type: "LOAD"; json: string }
+  | { type: "SERIALIZE" };
+
+type WorkerResponse =
+  | ({ id: string; type: "RESULT" } & GameResult)
+  | { id: string; type: "SERIALIZED"; save: string }
+  | { id: string; type: "PROGRESS"; completed: number; total: number }
+  | { id: string; type: "ERROR"; errors: GameError[] };
+
+interface Pending<T = unknown> {
+  resolve: (result: T) => void;
   reject: (errors: GameError[]) => void;
 }
 
@@ -20,23 +32,30 @@ export class GameClient {
   onProgress?: (completed: number, total: number) => void;
 
   constructor() {
-    this.worker.onmessage = (message: MessageEvent<Record<string, unknown>>) => {
-      const data = message.data; const id = String(data.id ?? "");
+    this.worker.onmessage = (message: MessageEvent<WorkerResponse>) => {
+      const data = message.data;
       if (data.type === "PROGRESS") {
-        this.onProgress?.(Number(data.completed), Number(data.total));
+        this.onProgress?.(data.completed, data.total);
         return;
       }
-      const pending = this.pending.get(id); if (!pending) return;
-      if (data.type === "ERROR") pending.reject(data.errors as GameError[]);
-      else pending.resolve(data as unknown as GameResult);
-      this.pending.delete(id);
+      const pending = this.pending.get(data.id);
+      if (!pending) return;
+      if (data.type === "ERROR") pending.reject(data.errors);
+      else if (data.type === "SERIALIZED") pending.resolve(data.save);
+      else pending.resolve(data);
+      this.pending.delete(data.id);
+    };
+    this.worker.onerror = (event) => {
+      const errors = [{ code: "WORKER_CRASH", message: event.message || "Simulation worker stopped unexpectedly." }];
+      for (const pending of this.pending.values()) pending.reject(errors);
+      this.pending.clear();
     };
   }
 
-  private request(payload: object): Promise<GameResult> {
+  private request<T>(payload: WorkerRequest): Promise<T> {
     const id = `ui-${++this.sequence}`;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       this.worker.postMessage({ id, ...payload });
     });
   }
@@ -44,6 +63,7 @@ export class GameClient {
   create(seed: string): Promise<GameResult> { return this.request({ type: "CREATE", seed }); }
   load(json: string): Promise<GameResult> { return this.request({ type: "LOAD", json }); }
   command(command: GameCommand): Promise<GameResult> { return this.request({ type: "COMMAND", command }); }
+  serialize(): Promise<string> { return this.request({ type: "SERIALIZE" }); }
   cancel(): void { this.worker.postMessage({ id: `cancel-${++this.sequence}`, type: "CANCEL" }); }
   dispose(): void { this.worker.terminate(); }
 }

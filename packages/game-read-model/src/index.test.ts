@@ -3,7 +3,7 @@ import { characterId } from "../../domain-common/src/index.js";
 import { createGame } from "../../simulation-core/src/index.js";
 import {
   housingCapacity, selectCharacterBenefits, selectCultivationCandidates, selectFamilySummary,
-  selectGuardianAssessment, selectImmortalJourney, selectProjectDevelopment,
+  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectProjectDevelopment,
 } from "./index.js";
 
 describe("game read model", () => {
@@ -55,5 +55,30 @@ describe("game read model", () => {
       currentIndex: 4, hasTested: true, hasCultivator: false,
       nextAction: "Chọn người có linh căn để khai linh tại gia hoặc vào tông môn.",
     });
+  });
+
+  it("builds an action center with routeable critical and opportunity items", () => {
+    const state = createGame("ui-action-center");
+    const family = state.families[state.playerFamilyId];
+    family.food = 1; family.immortalPath.visibility = 80;
+    const items = selectActionCenter(state);
+    expect(items.find(item => item.id === "food-critical")).toMatchObject({ severity: "critical", route: "/management/economy" });
+    expect(items.find(item => item.id === "verified-intel")).toBeUndefined();
+  });
+
+  it("partitions married clan members into genealogy units without duplicating people", () => {
+    const state = createGame("ui-genealogy");
+    const model = selectGenealogyModel(state);
+    expect(model.units.length).toBeGreaterThan(0);
+    expect(new Set(model.units.flatMap(unit => unit.personIds)).size).toBe(Object.keys(model.people).length);
+    expect(model.roots.length).toBeGreaterThan(0);
+  });
+
+  it("exposes annual analytics and dashboard trends", () => {
+    const state = createGame("ui-analytics");
+    const series = selectAnalyticsSeries(state);
+    expect(series.annual).toHaveLength(1);
+    expect(series.coverageLabel).toContain("năm 1");
+    expect(selectFamilySummary(state).family.analytics.annual[0]?.population).toBe(series.annual[0]?.population);
   });
 });

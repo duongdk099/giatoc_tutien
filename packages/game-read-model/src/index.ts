@@ -1,5 +1,5 @@
 import type {
-  CharacterId, CharacterState, CultivationDuty, FamilyProjectId, GameState, MartialRank, Occupation,
+  CharacterId, CharacterState, CultivationDuty, FamilyAnnualSnapshot, FamilyProjectId, GameCommand, GameState, MartialRank, Occupation,
 } from "../../domain-common/src/index.js";
 import {
   autonomousProjectPlan, cultivationBreakthroughQuote, cultivationInitiationQuote, familyProjectQuote,
@@ -270,4 +270,166 @@ export function selectOccupationCounts(state: GameState) {
     result[person.occupation ?? "unassigned"] += 1;
   }
   return result;
+}
+
+export type ActionSeverity = "critical" | "recommended" | "opportunity" | "info";
+export type ConfirmationKind = "none" | "spend" | "risk" | "destructive";
+export interface ActionQuote {
+  id: string;
+  label: string;
+  enabled: boolean;
+  blockedReason?: string;
+  costs: Array<{ resource: "money" | "food" | "spiritFood" | "contribution" | "favor" | "time"; amount: number; unit?: string }>;
+  effects: string[];
+  duration?: number;
+  riskLabel?: "Không đáng kể" | "Thấp" | "Trung bình" | "Cao";
+  confirmationKind: ConfirmationKind;
+  command?: GameCommand;
+}
+
+export interface ActionCenterItem {
+  id: string;
+  severity: ActionSeverity;
+  title: string;
+  description: string;
+  route: string;
+  characterId?: CharacterId;
+}
+
+export function selectActionCenter(state: GameState): ActionCenterItem[] {
+  const summary = selectFamilySummary(state);
+  const autonomy = selectAutonomyAssessment(state);
+  const family = summary.family;
+  const items: ActionCenterItem[] = [];
+  if (summary.foodMonths < 6) items.push({ id: "food-critical", severity: "critical", title: "Kho lương nguy cấp", description: `Chỉ còn ${summary.foodMonths.toFixed(1)} tháng lương thực.`, route: "/management/economy" });
+  else if (summary.foodMonths < 12) items.push({ id: "food-low", severity: "recommended", title: "Kho lương dưới mục tiêu", description: `Dự trữ hiện tại đủ ${summary.foodMonths.toFixed(1)} tháng.`, route: "/management/economy" });
+  if (summary.guardian.deficit > 0) items.push({ id: "guardian-deficit", severity: "critical", title: "Thiếu người trấn thủ", description: `Áp lực tiên đạo đang vượt phòng thủ ${summary.guardian.deficit} điểm.`, route: "/paths/immortal" });
+  if (summary.population >= summary.capacity) items.push({ id: "housing-full", severity: "critical", title: "Gia trạch đã đầy", description: `${summary.population}/${summary.capacity} chỗ đang được sử dụng.`, route: "/management/projects" });
+  if (family.governanceMode !== "full_autonomy" && autonomy.idleAdults.length) items.push({ id: "idle-adults", severity: "recommended", title: "Có người trưởng thành nhàn rỗi", description: `${autonomy.idleAdults.length} người chưa có nhiệm vụ rõ ràng.`, route: "/clan/members", characterId: autonomy.idleAdults[0]?.id });
+  const verified = Object.values(state.immortalIntels).filter(intel => intel.status === "verified").length;
+  if (verified) items.push({ id: "verified-intel", severity: "opportunity", title: "Tiên duyên chờ tiếp xúc", description: `${verified} manh mối đã được xác thực.`, route: "/paths/immortal" });
+  if (!items.length) items.push({ id: "stable", severity: "info", title: "Gia tộc đang ổn định", description: family.governanceMode === "full_autonomy" ? "Có thể tiếp tục advance và theo dõi quyết sách của quản gia." : "Có thể phát triển cơ nghiệp hoặc tiếp tục thời gian.", route: "/chronicle/timeline" });
+  return items;
+}
+
+export function selectDashboardModel(state: GameState) {
+  const summary = selectFamilySummary(state);
+  const annual = summary.family.analytics.annual;
+  const previous = annual.length > 1 ? annual[annual.length - 2] : undefined;
+  return {
+    ...summary,
+    actionCenter: selectActionCenter(state),
+    autonomy: selectAutonomyAssessment(state),
+    latestSnapshot: annual[annual.length - 1],
+    trends: {
+      population: previous ? summary.population - previous.population : undefined,
+      treasury: previous ? summary.family.treasury - previous.treasury : undefined,
+      foodMonths: previous ? summary.foodMonths - previous.foodMonths : undefined,
+      spiritFood: previous ? summary.family.spiritFood - previous.spiritFood : undefined,
+    },
+  };
+}
+
+export function selectCharacterProfile(state: GameState, id: CharacterId) {
+  const person = state.characters[id];
+  if (!person) return undefined;
+  return {
+    person,
+    age: ageOf(person, state.clock.totalMonths),
+    parents: person.parents.map(parentId => state.characters[parentId]).filter((item): item is CharacterState => Boolean(item)),
+    spouses: person.spouseIds.map(spouseId => state.characters[spouseId]).filter((item): item is CharacterState => Boolean(item)),
+    children: person.children.map(childId => state.characters[childId]).filter((item): item is CharacterState => Boolean(item)),
+    history: state.history.filter(item => item.characterIds?.includes(id)).sort((a, b) => b.month - a.month),
+    benefits: selectCharacterBenefits(state, id),
+    breakthrough: person.cultivation ? selectBreakthrough(state, id) : undefined,
+  };
+}
+
+export interface GenealogyUnit {
+  id: string;
+  personIds: CharacterId[];
+  childIds: CharacterId[];
+  parentUnitIds: string[];
+  generation: number;
+  living: boolean;
+}
+
+export function selectGenealogyModel(state: GameState) {
+  const clan = Object.values(state.characters).filter(person => person.householdRole === "clan_member");
+  const clanIds = new Set(clan.map(person => person.id));
+  const parent = new Map<CharacterId, CharacterId>(clan.map(person => [person.id, person.id]));
+  const root = (id: CharacterId): CharacterId => {
+    const current = parent.get(id) ?? id;
+    if (current === id) return id;
+    const resolved = root(current); parent.set(id, resolved); return resolved;
+  };
+  const join = (left: CharacterId, right: CharacterId) => {
+    const a = root(left); const b = root(right); if (a !== b) parent.set(b, a);
+  };
+  for (const marriage of state.marriages) {
+    const [left, right] = marriage.spouseIds;
+    if (clanIds.has(left) && clanIds.has(right)) join(left, right);
+  }
+  const groups = new Map<CharacterId, CharacterId[]>();
+  for (const person of clan) {
+    const key = root(person.id); const group = groups.get(key) ?? []; group.push(person.id); groups.set(key, group);
+  }
+  const units: GenealogyUnit[] = [...groups.values()].map((personIds, index) => {
+    const people = personIds.map(id => state.characters[id]!);
+    const childIds = [...new Set(people.flatMap(person => person.children).filter(id => clanIds.has(id)))];
+    return {
+      id: `family-unit-${index}`,
+      personIds,
+      childIds,
+      parentUnitIds: [],
+      generation: Math.min(...people.map(person => person.identity.generation)),
+      living: people.some(person => person.status === "alive"),
+    };
+  });
+  const unitByPerson = new Map<CharacterId, string>();
+  for (const unit of units) for (const id of unit.personIds) unitByPerson.set(id, unit.id);
+  for (const unit of units) {
+    const parents = new Set<string>();
+    for (const personId of unit.personIds) {
+      for (const parentId of state.characters[personId]?.parents ?? []) {
+        const parentUnit = unitByPerson.get(parentId);
+        if (parentUnit && parentUnit !== unit.id) parents.add(parentUnit);
+      }
+    }
+    unit.parentUnitIds = [...parents];
+  }
+  return {
+    units,
+    roots: units.filter(unit => !unit.parentUnitIds.length).map(unit => unit.id),
+    unitByPerson,
+    people: Object.fromEntries(clan.map(person => [person.id, person])),
+  };
+}
+
+export function selectAnalyticsSeries(state: GameState): {
+  trackingSinceMonth: number;
+  annual: FamilyAnnualSnapshot[];
+  coverageLabel: string;
+} {
+  const analytics = state.families[state.playerFamilyId].analytics;
+  return {
+    trackingSinceMonth: analytics.trackingSinceMonth,
+    annual: analytics.annual,
+    coverageLabel: `Dữ liệu được ghi từ năm ${Math.floor(analytics.trackingSinceMonth / 12) + 1}.`,
+  };
+}
+
+export function quoteAdvance(state: GameState, months: number): ActionQuote {
+  const warnings = selectActionCenter(state).filter(item => item.severity === "critical");
+  return {
+    id: `advance-${months}`,
+    label: `Tiến ${months} tháng`,
+    enabled: !state.gameOver && Number.isInteger(months) && months > 0 && months <= 1_200,
+    blockedReason: state.gameOver ? "Gia tộc đã tuyệt tự." : months > 1_200 ? "Mỗi lần chỉ mô phỏng tối đa 1.200 tháng." : undefined,
+    costs: [{ resource: "time", amount: months, unit: "tháng" }],
+    effects: warnings.length ? [`Có ${warnings.length} cảnh báo nguy cấp chưa xử lý.`] : ["Mô phỏng mọi hoạt động và quyết sách trong khoảng thời gian đã chọn."],
+    duration: months,
+    confirmationKind: months >= 120 || warnings.length ? "risk" : "none",
+    command: { type: "ADVANCE_TIME", months },
+  };
 }

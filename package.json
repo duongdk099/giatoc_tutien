@@ -2,7 +2,7 @@
   "name": "pham-gia-ky",
   "private": true,
   "type": "module",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "packageManager": "npm@11.11.0",
   "scripts": {
     "build": "tsc -b && npm run web:build && node scripts/package-sites.mjs",
@@ -15,16 +15,35 @@
     "typecheck": "tsc -b --pretty false"
   },
   "devDependencies": {
+    "@playwright/test": "^1.54.1",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/d3-hierarchy": "^3.1.7",
     "@types/node": "^22.10.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.3.4",
+    "axe-core": "^4.10.3",
+    "jsdom": "^26.1.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "vitest-axe": "^0.1.0"
   },
   "dependencies": {
+    "@radix-ui/react-alert-dialog": "^1.1.14",
+    "@radix-ui/react-dialog": "^1.1.14",
+    "@radix-ui/react-dropdown-menu": "^2.1.15",
+    "@radix-ui/react-popover": "^1.1.14",
+    "@radix-ui/react-tabs": "^1.1.12",
+    "@radix-ui/react-toast": "^1.2.14",
+    "@radix-ui/react-tooltip": "^1.2.7",
+    "@tanstack/react-virtual": "^3.13.12",
+    "d3-hierarchy": "^3.1.2",
+    "lucide-react": "^0.468.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.7.1",
+    "recharts": "^3.1.0"
   }
 }

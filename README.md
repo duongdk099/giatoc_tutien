@@ -4,7 +4,7 @@ MVP simulation core for a generational cultivation-family management game.
 
 ## Current milestone
 
-Version 0.12 adds UI v1 and the first playable immortal-path loop on top of the family-management and martial simulation: rumors, investigation, contact, spiritual aptitude, cultivation through Foundation Establishment, spirit-food economy, cultivator duties and immortal attention.
+Version 0.13 adds UI v2 on top of the family-management and martial simulation: responsive navigation, action-center guidance, routed character sheets, interactive genealogy, annual analytics snapshots, save migration to schema v13 and accessible mobile layouts. The immortal-path loop remains playable through Foundation Establishment.
 
 ## Implemented household rules
 
@@ -79,7 +79,7 @@ npm run web:dev
 npm run web:build
 ```
 
-Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. Nó có dashboard, bảng nhân khẩu virtualized, kinh tế/hợp đồng, võ đạo, tiên đạo với lộ trình năm bước từ tìm tin tới khai linh, điều kiện/chi phí nhập đạo và phá cảnh, guardian deficit cùng payoff từng duty. Màn Công trình hiển thị quỹ an toàn, vốn dư, số lượt xây mỗi quý, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do bị khóa. UI còn có quyết sách/biên niên, autosave trình duyệt cùng import/export save JSON v12.
+Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON v13, annual analytics và genealogy SVG có fallback văn bản. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
 
 Để thử luật chơi trực tiếp trong terminal:
 

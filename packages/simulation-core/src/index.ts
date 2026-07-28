@@ -2,7 +2,7 @@ import {
   characterId, familyId, type CharacterId, type CharacterState, type DomainEvent,
   type GameCommand, type GameState, type CommandResult, type FamilyState, type RandomState,
   type SaveGame, type FamilyStrategy, type GovernanceMode, type FamilyProjectId, type SupportSupplyId, type FamilyExpertiseId, type FamilyResearchId, type FamilyAssetId, type FamilyVocationalId,
-  type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank,
+  type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank, type FamilyAnnualSnapshot,
 } from "../../domain-common/src/index.js";
 
 const YEAR_ZERO = 1;
@@ -15,6 +15,7 @@ const FOOD_BASE_PRICE = 3;
 const FOOD_MARKET_PRICE = 3.6;
 const MAX_FAMILY_EXPERTISE_LEVEL = 20;
 const MAX_FAMILY_RESEARCH_LEVEL = 5;
+const MAX_ANNUAL_SNAPSHOTS = 1_000;
 const IMMORTAL_RUMOR_COOLDOWN_MONTHS = 18;
 const SPIRIT_FIELD_BASE_COST = 500;
 const MARTIAL_RETAINER_CONTRACTS: Partial<Record<MartialRank, { signingCost: number; monthlyWage: number }>> = {
@@ -123,7 +124,7 @@ function event(state: GameState, type: string, payload: Record<string, unknown>)
 
 export function createGame(seed = "normal-001"): GameState {
   const state: GameState = {
-    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 12, gameVersion: "0.12.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path"] },
+    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 13, gameVersion: "0.13.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path"] },
     clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [],
   };
   const specs = [
@@ -145,8 +146,9 @@ export function createGame(seed = "normal-001"): GameState {
   for (const child of ["tuan-kiet", "minh-chau"]) { state.characters[characterId(child)].parents = [characterId("duc-binh"), characterId("thi-nguyet")]; for (const parent of ["duc-binh", "thi-nguyet"]) state.characters[characterId(parent)].children.push(characterId(child)); }
   const annualFoodReserve = monthlyFoodDemand(state) * 12;
   const boostedStarter = seed === "normal-001";
-  state.families[FAMILY_ID] = { id: FAMILY_ID, name: "Phạm gia", founderId: characterId("duc-thanh"), leaderId: characterId("van-hung"), stewardAutomationEnabled: false, governanceMode: "manual", activeStrategy: "survival", autonomousStrategySinceMonth: 0, decisionLog: [], expertise: createFamilyExpertise(), vocationalTraditions: createVocationalTraditions(), lineage: { highestMartialRank: "ordinary" }, contributionTreasury: 0, projects: { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 }, activeSupplies: {}, research: { selectionSource: "autonomous", focusSinceMonth: 0, tracks: { agriculture: { xp: 0, totalXp: 0, level: 0 }, wellness: { xp: 0, totalXp: 0, level: 0 }, martial: { xp: 0, totalXp: 0, level: 0 } } }, assets: {}, branchEstates: 0, reputation: 15, prestige: 5, morality: 55, treasury: boostedStarter ? 30 : 30, food: annualFoodReserve * (boostedStarter ? 1 : 1), spiritFood: 0, medicine: 3, influence: 2, information: 0, flags: {}, immortalPath: { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0, rng: createRandomState(`${seed}|immortal-path`) } };
+  state.families[FAMILY_ID] = { id: FAMILY_ID, name: "Phạm gia", founderId: characterId("duc-thanh"), leaderId: characterId("van-hung"), stewardAutomationEnabled: false, governanceMode: "manual", activeStrategy: "survival", autonomousStrategySinceMonth: 0, decisionLog: [], analytics: { trackingSinceMonth: 0, annual: [] }, expertise: createFamilyExpertise(), vocationalTraditions: createVocationalTraditions(), lineage: { highestMartialRank: "ordinary" }, contributionTreasury: 0, projects: { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 }, activeSupplies: {}, research: { selectionSource: "autonomous", focusSinceMonth: 0, tracks: { agriculture: { xp: 0, totalXp: 0, level: 0 }, wellness: { xp: 0, totalXp: 0, level: 0 }, martial: { xp: 0, totalXp: 0, level: 0 } } }, assets: {}, branchEstates: 0, reputation: 15, prestige: 5, morality: 55, treasury: boostedStarter ? 30 : 30, food: annualFoodReserve * (boostedStarter ? 1 : 1), spiritFood: 0, medicine: 3, influence: 2, information: 0, flags: {}, immortalPath: { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0, rng: createRandomState(`${seed}|immortal-path`) } };
   history(state, "succession", "Phạm Văn Hưng trở thành tộc trưởng", "Phạm Văn Hưng, con trai của gia chủ Phạm Đức Thành, dẫn dắt Phạm gia trong những năm đầu lập nghiệp tại huyện Nam Sơn.", [characterId("van-hung")], 4);
+  recordAnnualSnapshot(state);
   return state;
 }
 
@@ -453,6 +455,9 @@ function servantMonthlyWage(person: CharacterState): number { return Math.max(1,
 function annualServantWages(state: GameState): number {
   return Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "servant").reduce((sum, person) => sum + servantMonthlyWage(person) * 12, 0);
 }
+function monthlyServantWages(state: GameState): number {
+  return Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "servant").reduce((sum, person) => sum + servantMonthlyWage(person), 0);
+}
 function safeTreasury(state: GameState): number {
   const family = state.families[FAMILY_ID]; const demand = monthlyFoodDemand(state);
   const minimumMonths = populationEmergency(state) ? 18 : 12;
@@ -682,6 +687,41 @@ function martialMentorship(state: GameState): MartialMentorship {
   return cached.mentorship = { traineeIds, activeMentors, capacity, multiplier, requirementDiscount };
 }
 function housingCapacity(state: GameState): number { const family = state.families[FAMILY_ID]; const level = family.projects.housing; return 60 + 10 * Math.min(level, 5) + 15 * Math.max(0, level - 5) + family.branchEstates * 30; }
+function annualSnapshot(state: GameState): FamilyAnnualSnapshot {
+  const family = state.families[FAMILY_ID];
+  const living = Object.values(state.characters).filter(person => person.status === "alive");
+  const cultivators = living.filter(person => person.cultivation).sort((a, b) => cultivationPower(b) - cultivationPower(a));
+  const strongestCultivator = cultivators[0]?.cultivation;
+  return {
+    year: state.clock.year,
+    month: state.clock.totalMonths,
+    population: living.length,
+    clanMembers: living.filter(person => person.householdRole === "clan_member").length,
+    servants: living.filter(person => person.householdRole === "servant").length,
+    children: living.filter(person => age(person, state.clock.totalMonths) < 16).length,
+    capacity: housingCapacity(state),
+    treasury: round2(family.treasury),
+    food: round2(family.food),
+    foodMonths: round2(foodMonths(state)),
+    spiritFood: round2(family.spiritFood),
+    contributionTreasury: round2(family.contributionTreasury),
+    wages: round2(monthlyServantWages(state)),
+    reputation: round2(family.reputation),
+    prestige: round2(family.prestige),
+    martialPeak: living.sort((a, b) => martialTier(b) - martialTier(a))[0]?.martialRank ?? "ordinary",
+    ...(strongestCultivator ? { cultivationPeak: { realm: strongestCultivator.realm, layer: strongestCultivator.layer } } : {}),
+    visibility: round2(family.immortalPath.visibility),
+    favor: round2(family.immortalPath.favor),
+  };
+}
+function recordAnnualSnapshot(state: GameState): void {
+  const analytics = state.families[FAMILY_ID].analytics;
+  const snapshot = annualSnapshot(state);
+  const existing = analytics.annual.findIndex(item => item.year === snapshot.year);
+  if (existing >= 0) analytics.annual[existing] = snapshot;
+  else analytics.annual.push(snapshot);
+  if (analytics.annual.length > MAX_ANNUAL_SNAPSHOTS) analytics.annual.splice(0, analytics.annual.length - MAX_ANNUAL_SNAPSHOTS);
+}
 function familySuiteCapacity(state: GameState): number { const level = state.families[FAMILY_ID].projects.housing; return level <= 5 ? level : 5 + (level - 5) * 2; }
 function familySuiteUsage(state: GameState): number { return state.marriages.filter(marriage => !marriage.endedAtMonth && marriage.requiresFamilySuite).length; }
 function autonomousHousingCap(state: GameState): number { return 10 + Math.floor(expertiseLevel(state, "agriculture") / 5) + Math.floor(expertiseLevel(state, "commerce") / 10); }
@@ -1832,6 +1872,7 @@ function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
   investMartialTreasury(state, events); processSpecialistProfessions(state, events); processResearch(state, events);
   processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
   processImmortalRumors(state, events); processAutonomousImmortalPath(state, events); processCultivationMonth(state, events);
+  if (state.clock.totalMonths % 12 === 0) recordAnnualSnapshot(state);
   invalidateFamilyEffects(state);
   if (events.length >= 5000) compactAdvanceEvents(events);
   state.meta.updatedAt = new Date(state.clock.totalMonths * 30 * 86400000).toISOString();
@@ -2542,11 +2583,11 @@ export function assertInvariants(state: GameState): void {
   if (!state.gameOver && family && state.characters[family.leaderId]?.status !== "alive") throw new Error("A living family must have a living leader.");
 }
 
-export function serializeSave(state: GameState): string { return JSON.stringify({ schemaVersion: 12, gameVersion: "0.12.0", state } satisfies SaveGame, null, 2); }
+export function serializeSave(state: GameState): string { return JSON.stringify({ schemaVersion: 13, gameVersion: "0.13.0", state } satisfies SaveGame, null, 2); }
 export function loadSave(json: string): GameState {
   const save: unknown = JSON.parse(json);
   const schemaVersion = save && typeof save === "object" ? (save as Partial<SaveGame>).schemaVersion : undefined;
-  if (!save || typeof save !== "object" || !Number.isInteger(schemaVersion) || Number(schemaVersion) < 1 || Number(schemaVersion) > 12 || !(save as Partial<SaveGame>).state) throw new Error("Invalid save: expected schema version 1 through 12.");
+  if (!save || typeof save !== "object" || !Number.isInteger(schemaVersion) || Number(schemaVersion) < 1 || Number(schemaVersion) > 13 || !(save as Partial<SaveGame>).state) throw new Error("Invalid save: expected schema version 1 through 13.");
   const state = (save as SaveGame).state;
   state.marriages ??= [];
   state.immortalIntels ??= {} as Record<IntelId, ImmortalIntelState>;
@@ -2571,6 +2612,7 @@ export function loadSave(json: string): GameState {
     family.activeStrategy ??= "survival";
     family.autonomousStrategySinceMonth ??= state.clock.totalMonths;
     family.decisionLog ??= [];
+    family.analytics ??= { trackingSinceMonth: state.clock.totalMonths, annual: [] };
     family.contributionTreasury ??= 0;
     family.projects ??= { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 };
     family.projects.martial_hall ??= 0;
@@ -2583,7 +2625,7 @@ export function loadSave(json: string): GameState {
     family.activeSupplies ??= {};
     family.stewardAutomationEnabled = family.governanceMode !== "manual";
   }
-  state.meta.schemaVersion = 12; state.meta.gameVersion = "0.12.0";
+  state.meta.schemaVersion = 13; state.meta.gameVersion = "0.13.0";
   if (!state.meta.enabledModules.includes("immortal-path")) state.meta.enabledModules.push("immortal-path");
   for (const person of Object.values(state.characters)) {
     person.educationGrantPoints ??= age(person, state.clock.totalMonths) < 16 ? Math.min(120, person.contributionPoints) : 0;
@@ -2611,6 +2653,10 @@ export function loadSave(json: string): GameState {
       if (spouse && !state.marriages.some(marriage => marriage.spouseIds.includes(person.id) && marriage.spouseIds.includes(spouseId))) state.marriages.push({ id: `migration-marriage-${state.marriages.length}`, spouseIds: [person.id, spouseId], startedAtMonth: 0, requiresFamilySuite: false });
     }
     syncPrimarySpouse(person);
+  }
+  for (const family of Object.values(state.families)) {
+    if (!family.analytics.annual.length) recordAnnualSnapshot(state);
+    if (family.analytics.annual.length > MAX_ANNUAL_SNAPSHOTS) family.analytics.annual.splice(0, family.analytics.annual.length - MAX_ANNUAL_SNAPSHOTS);
   }
   assertInvariants(state); return state;
 }

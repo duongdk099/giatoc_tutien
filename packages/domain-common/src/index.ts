@@ -214,6 +214,8 @@ export interface FamilyState {
   autonomousCultivationFocusId?: CharacterId;
   /** A bounded, player-visible record of autonomous decisions. */
   decisionLog: FamilyDecision[];
+  /** Deterministic annual telemetry used by the UI; it never affects simulation rules or RNG. */
+  analytics: FamilyAnalyticsState;
   /** Permanent institutional knowledge accumulated through productive work across generations. */
   expertise: Record<FamilyExpertiseId, FamilyExpertiseTrackState>;
   /** Long-term institutional traditions built by specialist occupations. */
@@ -255,6 +257,35 @@ export interface FamilyState {
   information: number;
   flags: Record<string, boolean>;
   immortalPath: ImmortalPathState;
+}
+
+export interface FamilyAnalyticsState {
+  /** Old saves begin tracking at migration time instead of inventing historical values. */
+  trackingSinceMonth: number;
+  /** At most one snapshot per simulated year, bounded by the simulation core. */
+  annual: FamilyAnnualSnapshot[];
+}
+
+export interface FamilyAnnualSnapshot {
+  year: number;
+  month: number;
+  population: number;
+  clanMembers: number;
+  servants: number;
+  children: number;
+  capacity: number;
+  treasury: number;
+  food: number;
+  foodMonths: number;
+  spiritFood: number;
+  contributionTreasury: number;
+  wages: number;
+  reputation: number;
+  prestige: number;
+  martialPeak: MartialRank;
+  cultivationPeak?: { realm: CultivationRealm; layer: number };
+  visibility: number;
+  favor: number;
 }
 
 export interface ImmortalPathState {

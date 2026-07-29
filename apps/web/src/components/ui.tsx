@@ -28,7 +28,7 @@ export function Progress({ value, max, tone = "", label }: { value: number; max:
   </div>;
 }
 
-export function Empty({ title = "Chưa có dữ liệu", children, action }: { title?: string; children?: ReactNode; action?: ReactNode }) {
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return <div className="empty"><Info aria-hidden="true" /><strong>{title}</strong>{children && <p>{children}</p>}{action}</div>;
 }
 
@@ -56,8 +56,8 @@ export function TooltipText({ content, children }: { content: string; children: 
   return <Tooltip.Provider delayDuration={350}><Tooltip.Root><Tooltip.Trigger asChild>{children}</Tooltip.Trigger><Tooltip.Portal><Tooltip.Content className="tooltip" sideOffset={8}>{content}<Tooltip.Arrow className="tooltip__arrow" /></Tooltip.Content></Tooltip.Portal></Tooltip.Root></Tooltip.Provider>;
 }
 
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, tone = "primary", children, onConfirm }: {
-  open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; confirmLabel: string;
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel, tone = "primary", children, onConfirm }: {
+  open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; confirmLabel: string; cancelLabel: string;
   tone?: "primary" | "danger" | "spirit"; children?: ReactNode; onConfirm: () => void;
 }) {
   return <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -69,7 +69,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
         <AlertDialog.Description>{description}</AlertDialog.Description>
         {children}
         <div className="dialog__actions">
-          <AlertDialog.Cancel asChild><Button variant="ghost">Quay lại</Button></AlertDialog.Cancel>
+          <AlertDialog.Cancel asChild><Button variant="ghost">{cancelLabel}</Button></AlertDialog.Cancel>
           <AlertDialog.Action asChild><Button variant={tone} onClick={onConfirm}>{confirmLabel}</Button></AlertDialog.Action>
         </div>
       </AlertDialog.Content>
@@ -77,12 +77,12 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
   </AlertDialog.Root>;
 }
 
-export function ErrorBanner({ errors, onClose }: { errors: Array<{ code: string; message: string }>; onClose: () => void }) {
+export function ErrorBanner({ errors, onClose, title, closeLabel }: { errors: Array<{ code: string; message: string }>; onClose: () => void; title: string; closeLabel: string }) {
   if (!errors.length) return null;
   return <div className="error-banner" role="alert">
     <AlertCircle aria-hidden="true" />
-    <div><strong>Không thể thực hiện</strong>{errors.map(error => <span key={`${error.code}-${error.message}`}>{error.message}</span>)}</div>
-    <button aria-label="Đóng thông báo lỗi" onClick={onClose}><X /></button>
+    <div><strong>{title}</strong>{errors.map(error => <span key={`${error.code}-${error.message}`}>{error.message}</span>)}</div>
+    <button aria-label={closeLabel} onClick={onClose}><X /></button>
   </div>;
 }
 

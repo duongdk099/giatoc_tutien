@@ -15,6 +15,7 @@ import type {
   WorldFactionState,
   WorldRegionState,
 } from "../../../../packages/domain-common/src/index.js";
+import { useLocale } from "../i18n.js";
 
 type SceneStatus = "loading" | "ready" | "fallback";
 
@@ -359,9 +360,10 @@ function tagInteractive(object: THREE.Object3D, label: string, interactive: THRE
 }
 
 function SceneActionTray({ target, actions, busy, onAction }: { target: string; actions: SceneAction[]; busy?: boolean; onAction?: (action: SceneAction) => void }) {
+  const { t } = useLocale();
   if (!actions.length) return null;
-  return <div className="scene-action-tray" aria-label={`Hành động tại ${target}`}>
-    <div className="scene-action-tray__title"><b>{target}</b><span>Chọn một hành động</span></div>
+  return <div className="scene-action-tray" aria-label={t("scene.actionAt", { target })}>
+    <div className="scene-action-tray__title"><b>{target}</b><span>{t("scene.chooseAction")}</span></div>
     <div className="scene-action-tray__buttons">{actions.map(action =>
       <button type="button" className="scene-action" key={action.id} disabled={busy || !onAction} onClick={() => onAction?.(action)}>
         <b>{action.label}</b><small>{action.detail}</small>
@@ -369,39 +371,40 @@ function SceneActionTray({ target, actions, busy, onAction }: { target: string; 
   </div>;
 }
 
-const visualEventLabels: Record<string, { label: string; tone: "good" | "warning" | "spirit" | "neutral" }> = {
-  FARM_HARVESTED: { label: "Mùa vụ vừa thu hoạch", tone: "good" },
-  FAMILY_PROJECT_BUILT: { label: "Công trình mới hoàn tất", tone: "good" },
-  SPIRIT_FIELD_BUILT: { label: "Linh điền vừa mở rộng", tone: "spirit" },
-  CHARACTER_BORN: { label: "Tộc nhân mới chào đời", tone: "good" },
-  CHARACTER_MARRIED: { label: "Hỷ sự trong gia tộc", tone: "good" },
-  CHARACTER_DIED: { label: "Gia tộc đang chịu tang", tone: "warning" },
-  CLAN_CEREMONY_HELD: { label: "Đại lễ gia tộc", tone: "good" },
-  FOOD_SHORTAGE: { label: "Kho lương đang báo động", tone: "warning" },
-  MARTIAL_RANK_ADVANCED: { label: "Võ giả vừa phá cảnh", tone: "good" },
-  MARTIAL_TOURNAMENT_STARTED: { label: "Luận võ đang khai màn", tone: "neutral" },
-  MARTIAL_TOURNAMENT_COMPLETED: { label: "Luận võ vừa kết thúc", tone: "good" },
-  CULTIVATION_BREAKTHROUGH_STARTED: { label: "Tu sĩ đang bế quan", tone: "spirit" },
-  CULTIVATION_BREAKTHROUGH_SUCCEEDED: { label: "Tiên đạo phá cảnh thành công", tone: "spirit" },
-  CULTIVATION_BREAKTHROUGH_FAILED: { label: "Phá cảnh thất bại", tone: "warning" },
-  IMMORTAL_PRESSURE_SUFFERED: { label: "Ngoại áp vừa giáng xuống", tone: "warning" },
-  IMMORTAL_THREAT_DETERRED: { label: "Trận pháp đẩy lui uy hiếp", tone: "spirit" },
-  IMMORTAL_RITUAL_VEIL_PERFORMED: { label: "Tàng Thiên Mạc đang phủ xuống", tone: "spirit" },
-  IMMORTAL_RITUAL_HARVEST_BLESSED: { label: "Linh vũ đang rơi xuống phàm điền", tone: "good" },
-  IMMORTAL_RITUAL_DAO_COMMUNION: { label: "Đạo đàn cộng minh toàn tộc", tone: "spirit" },
-  PERSONAL_ACTION_STARTED: { label: "Hành động cá nhân bắt đầu", tone: "neutral" },
-  PERSONAL_ACTION_COMPLETED: { label: "Hành động cá nhân hoàn tất", tone: "good" },
-  PERSONAL_EVENT_TRIGGERED: { label: "Biến cố cá nhân xuất hiện", tone: "warning" },
+const visualEventLabels: Record<string, { key: string; tone: "good" | "warning" | "spirit" | "neutral" }> = {
+  FARM_HARVESTED: { key: "scene.event.FARM_HARVESTED", tone: "good" },
+  FAMILY_PROJECT_BUILT: { key: "scene.event.FAMILY_PROJECT_BUILT", tone: "good" },
+  SPIRIT_FIELD_BUILT: { key: "scene.event.SPIRIT_FIELD_BUILT", tone: "spirit" },
+  CHARACTER_BORN: { key: "scene.event.CHARACTER_BORN", tone: "good" },
+  CHARACTER_MARRIED: { key: "scene.event.CHARACTER_MARRIED", tone: "good" },
+  CHARACTER_DIED: { key: "scene.event.CHARACTER_DIED", tone: "warning" },
+  CLAN_CEREMONY_HELD: { key: "scene.event.CLAN_CEREMONY_HELD", tone: "good" },
+  FOOD_SHORTAGE: { key: "scene.event.FOOD_SHORTAGE", tone: "warning" },
+  MARTIAL_RANK_ADVANCED: { key: "scene.event.MARTIAL_RANK_ADVANCED", tone: "good" },
+  MARTIAL_TOURNAMENT_STARTED: { key: "scene.event.MARTIAL_TOURNAMENT_STARTED", tone: "neutral" },
+  MARTIAL_TOURNAMENT_COMPLETED: { key: "scene.event.MARTIAL_TOURNAMENT_COMPLETED", tone: "good" },
+  CULTIVATION_BREAKTHROUGH_STARTED: { key: "scene.event.CULTIVATION_BREAKTHROUGH_STARTED", tone: "spirit" },
+  CULTIVATION_BREAKTHROUGH_SUCCEEDED: { key: "scene.event.CULTIVATION_BREAKTHROUGH_SUCCEEDED", tone: "spirit" },
+  CULTIVATION_BREAKTHROUGH_FAILED: { key: "scene.event.CULTIVATION_BREAKTHROUGH_FAILED", tone: "warning" },
+  IMMORTAL_PRESSURE_SUFFERED: { key: "scene.event.IMMORTAL_PRESSURE_SUFFERED", tone: "warning" },
+  IMMORTAL_THREAT_DETERRED: { key: "scene.event.IMMORTAL_THREAT_DETERRED", tone: "spirit" },
+  IMMORTAL_RITUAL_VEIL_PERFORMED: { key: "scene.event.IMMORTAL_RITUAL_VEIL_PERFORMED", tone: "spirit" },
+  IMMORTAL_RITUAL_HARVEST_BLESSED: { key: "scene.event.IMMORTAL_RITUAL_HARVEST_BLESSED", tone: "good" },
+  IMMORTAL_RITUAL_DAO_COMMUNION: { key: "scene.event.IMMORTAL_RITUAL_DAO_COMMUNION", tone: "spirit" },
+  PERSONAL_ACTION_STARTED: { key: "scene.event.PERSONAL_ACTION_STARTED", tone: "neutral" },
+  PERSONAL_ACTION_COMPLETED: { key: "scene.event.PERSONAL_ACTION_COMPLETED", tone: "good" },
+  PERSONAL_EVENT_TRIGGERED: { key: "scene.event.PERSONAL_EVENT_TRIGGERED", tone: "warning" },
 };
 
 function SceneEventQueue({ events }: { events?: DomainEvent[] }) {
+  const { t } = useLocale();
   const items = (events ?? []).filter(item => visualEventLabels[item.type]).slice(-4).reverse();
   if (!items.length) return null;
-  return <ol className="scene-event-queue" aria-label="Diễn biến đang được trình diễn" aria-live="polite">
+  return <ol className="scene-event-queue" aria-label={t("scene.eventQueue")} aria-live="polite">
     {items.map(item => {
       const presentation = visualEventLabels[item.type];
       return <li className={`scene-event scene-event--${presentation.tone}`} key={item.id}>
-        <i /><span>{presentation.label}</span>
+        <i /><span>{t(presentation.key)}</span>
       </li>;
     })}
   </ol>;
@@ -1232,6 +1235,7 @@ function ThreeCanvas({
   fallback: string;
   onSelect?: (regionId: string) => void;
 }) {
+  const { t } = useLocale();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const resetViewRef = useRef<() => void>(() => undefined);
   const [status, setStatus] = useState<SceneStatus>("loading");
@@ -1379,18 +1383,20 @@ function ThreeCanvas({
   if (status === "fallback") return <div className="three-fallback" role="img" aria-label={ariaLabel}>{fallback}</div>;
   return <div className={`three-scene three-scene--${status}`}>
     <canvas ref={canvasRef} aria-label={ariaLabel} role="img" />
-    <button type="button" className="three-scene__reset" onClick={() => resetViewRef.current()}>Toàn cảnh</button>
-    <button type="button" className="three-scene__fullscreen" onClick={event => void event.currentTarget.parentElement?.requestFullscreen?.()}>Toàn màn hình</button>
-    {status === "loading" && <span className="three-scene__loading">Đang dựng cảnh 3D…</span>}
+    <button type="button" className="three-scene__reset" onClick={() => resetViewRef.current()}>{t("scene.resetView")}</button>
+    <button type="button" className="three-scene__fullscreen" onClick={event => void event.currentTarget.parentElement?.requestFullscreen?.()}>{t("scene.fullscreen")}</button>
+    {status === "loading" && <span className="three-scene__loading">{t("scene.loading3d")}</span>}
   </div>;
 }
 
 export function ThreeWorldScene(props: ThreeWorldSceneProps) {
+  const { t } = useLocale();
   const build = useMemo(() => () => buildWorldThreeScene(props), [props.regions, props.factions, props.encounters, props.year, props.month, props.day, props.selectedRegionId]);
-  return <ThreeCanvas ariaLabel="Bản đồ 3D các vùng đất và thế lực" build={build} onSelect={props.onSelectRegion} fallback="WebGL chưa khả dụng — đang dùng bản đồ 2D tương thích." />;
+  return <ThreeCanvas ariaLabel={t("scene.worldAria")} build={build} onSelect={props.onSelectRegion} fallback={t("scene.worldFallback")} />;
 }
 
 export function ThreeLifeDiorama(props: ThreeLifeDioramaProps) {
+  const { t } = useLocale();
   const build = useMemo(() => () => buildLifeThreeScene(props), [props.region, props.person, props.action, props.month, props.day]);
   const [focus, setFocus] = useState("Nhân vật nhập thân — ra lệnh hành động");
   const actions: SceneAction[] = focus.includes("Nhà riêng") ? [
@@ -1416,13 +1422,14 @@ export function ThreeLifeDiorama(props: ThreeLifeDioramaProps) {
     { id: "rest", label: "Nghỉ ngơi", detail: "Ổn định thân tâm" },
   ];
   return <div className="scene-interactive">
-    <ThreeCanvas ariaLabel={`Tiểu cảnh 3D tại ${props.region.name}`} build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — tiểu cảnh 3D được thay bằng thông tin văn bản." />
+    <ThreeCanvas ariaLabel={t("scene.lifeAria", { region: props.region.name })} build={build} onSelect={setFocus} fallback={t("scene.lifeFallback")} />
     <SceneEventQueue events={props.recentEvents} />
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={action => props.onAction?.(action.id as PersonalActionType)} />
   </div>;
 }
 
 export function EstateScene(props: EstateSceneProps) {
+  const { t } = useLocale();
   const [focus, setFocus] = useState("Chọn công trình để quan sát");
   const build = useMemo(() => () => buildEstateThreeScene(props), [props.population, props.cultivators, props.martialTier, props.housingLevel, props.farmlandLevel, props.caravanLevel, props.academyLevel, props.trainingGroundLevel, props.spiritFieldLevel, props.strategy, props.month, props.day, props.foodMonths, props.residents, props.recentEvents]);
   const actions: SceneAction[] = focus.includes("Tộc đường") ? ([
@@ -1449,15 +1456,16 @@ export function EstateScene(props: EstateSceneProps) {
     }
   };
   return <div className="game-stage game-stage--estate">
-    <ThreeCanvas ariaLabel="Đại bản doanh 3D đang sinh hoạt" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — đại bản doanh vẫn được phản ánh qua các chỉ số bên dưới." />
+    <ThreeCanvas ariaLabel={t("scene.estateAria")} build={build} onSelect={setFocus} fallback={t("scene.estateFallback")} />
     <div className="game-stage__focus">{focus}</div>
     <SceneEventQueue events={props.recentEvents} />
-    <div className="game-stage__hud"><span><b>{props.population}</b> người đang sinh hoạt</span><span><b>{props.cultivators}</b> tu sĩ</span><span><b>{props.spiritFieldLevel}</b> cấp linh điền</span></div>
+    <div className="game-stage__hud"><span><b>{props.population}</b> {t("scene.hud.residents", { count: props.population })}</span><span><b>{props.cultivators}</b> {t("scene.hud.cultivators", { count: props.cultivators })}</span><span><b>{props.spiritFieldLevel}</b> {t("scene.hud.spiritField", { level: props.spiritFieldLevel })}</span></div>
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
 }
 
 export function MartialArenaScene(props: MartialArenaSceneProps) {
+  const { t } = useLocale();
   const [focus, setFocus] = useState("Chọn võ giả hoặc lôi đài");
   const build = useMemo(() => () => buildMartialArenaThreeScene(props), [props.fighters, props.currentTier, props.hallLevel, props.trainingGroundLevel, props.activeActivities, props.reputation, props.month, props.day, props.recentEvents]);
   const actions: SceneAction[] = focus.includes("Võ giả") && props.primaryFighterId ? [
@@ -1478,15 +1486,16 @@ export function MartialArenaScene(props: MartialArenaSceneProps) {
     else if (action.id === "strategy:martial") props.onCommand?.({ type: "SET_FAMILY_STRATEGY", strategy: "martial" });
   };
   return <div className="game-stage game-stage--martial">
-    <ThreeCanvas ariaLabel="Võ trường 3D với các võ giả đang luyện tập" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — võ trường được thay bằng dữ liệu võ đạo." />
+    <ThreeCanvas ariaLabel={t("scene.martialAria")} build={build} onSelect={setFocus} fallback={t("scene.martialFallback")} />
     <div className="game-stage__focus">{focus}</div>
     <SceneEventQueue events={props.recentEvents} />
-    <div className="game-stage__hud"><span><b>{props.fighters}</b> võ giả</span><span><b>{props.activeActivities}</b> người lịch luyện</span><span><b>{props.hallLevel}</b> cấp võ đường</span></div>
+    <div className="game-stage__hud"><span><b>{props.fighters}</b> {t("scene.hud.fighters", { count: props.fighters })}</span><span><b>{props.activeActivities}</b> {t("scene.hud.activeActivities", { count: props.activeActivities })}</span><span><b>{props.hallLevel}</b> {t("scene.hud.martialHall", { level: props.hallLevel })}</span></div>
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
 }
 
 export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
+  const { t } = useLocale();
   const [focus, setFocus] = useState("Chọn trận nhãn hoặc linh thạch");
   const build = useMemo(() => () => buildImmortalSanctumThreeScene(props), [props.unlocked, props.cultivators, props.spiritFieldLevel, props.visibility, props.favor, props.guardianPower, props.threatPower, props.month, props.day, props.recentEvents]);
   const actions: SceneAction[] = focus.includes("Tu sĩ") && props.strongestCultivatorId ? [
@@ -1509,10 +1518,10 @@ export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
     else if (action.id === "build:spirit_field") props.onCommand?.({ type: "BUILD_SPIRIT_FIELD" });
   };
   return <div className="game-stage game-stage--immortal">
-    <ThreeCanvas ariaLabel="Tiên cảnh 3D và đại trận tu hành" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — tiên cảnh được thay bằng dữ liệu tiên đạo." />
+    <ThreeCanvas ariaLabel={t("scene.immortalAria")} build={build} onSelect={setFocus} fallback={t("scene.immortalFallback")} />
     <div className="game-stage__focus">{focus}</div>
     <SceneEventQueue events={props.recentEvents} />
-    <div className="game-stage__hud"><span><b>{props.cultivators}</b> tu sĩ</span><span><b>{props.spiritFieldLevel}</b> cấp linh điền</span><span><b>{Math.round(props.visibility)}</b> độ hiển lộ</span></div>
+    <div className="game-stage__hud"><span><b>{props.cultivators}</b> {t("scene.hud.cultivators", { count: props.cultivators })}</span><span><b>{props.spiritFieldLevel}</b> {t("scene.hud.spiritField", { level: props.spiritFieldLevel })}</span><span><b>{Math.round(props.visibility)}</b> {t("scene.hud.visibility", { value: Math.round(props.visibility) })}</span></div>
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
 }

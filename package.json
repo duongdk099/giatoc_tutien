@@ -2,7 +2,7 @@
   "name": "pham-gia-ky",
   "private": true,
   "type": "module",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "packageManager": "npm@11.11.0",
   "scripts": {
     "build": "tsc -b && npm run web:build && node scripts/package-sites.mjs",

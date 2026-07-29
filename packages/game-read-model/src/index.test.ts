@@ -14,6 +14,15 @@ describe("game read model", () => {
     expect(map.immortalCount).toBe(0);
     expect(map.hiddenCount).toBe(8);
     expect(map.nextImmortalHint).toContain("ẩn");
+    expect(map.homePolity).toMatchObject({ name: "Đại Lương", rulerName: "Lương Minh Đế", era: "prosperity" });
+    expect(map.politicalStance).toBe("compliant");
+  });
+
+  it("projects the political stance selected through the shared command", () => {
+    const state = execute(createGame("ui-political-stance"), { type: "SET_POLITICAL_STANCE", stance: "martial" }).state;
+    const map = selectWorldMap(state);
+    expect(map.politicalStance).toBe("martial");
+    expect(map.polities).toHaveLength(1);
   });
 
   it("projects actions and travel destinations for an embodied character", () => {

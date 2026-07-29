@@ -200,7 +200,7 @@ describe("simulation core", () => {
     delete (state.families[state.playerFamilyId] as Partial<typeof state.families[typeof state.playerFamilyId]>).analytics;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 12, gameVersion: "0.12.0", state }));
     const analytics = loaded.families[loaded.playerFamilyId].analytics;
-    expect(loaded.meta).toMatchObject({ schemaVersion: 15, gameVersion: "0.15.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 16, gameVersion: "0.16.0" });
     expect(analytics.trackingSinceMonth).toBe(30);
     expect(analytics.annual).toHaveLength(1);
     expect(analytics.annual[0]).toMatchObject({ year: loaded.clock.year, month: 30 });
@@ -263,7 +263,7 @@ describe("simulation core", () => {
     delete (state.families[state.playerFamilyId] as Partial<typeof state.families[typeof state.playerFamilyId]>).lineage;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 3, gameVersion: "0.3.0", state }));
     expect(loaded.families[loaded.playerFamilyId].lineage.highestMartialRank).toBe("bone_strengthening");
-    expect(loaded.meta.schemaVersion).toBe(15);
+    expect(loaded.meta.schemaVersion).toBe(16);
   });
 
   it("migrates one-spouse saves into a reciprocal marriage registry", () => {
@@ -868,7 +868,7 @@ describe("simulation core", () => {
       delete (person as Partial<typeof person>).spiritualAptitudeRevealed;
     }
     const loaded = loadSave(JSON.stringify({ schemaVersion: 10, gameVersion: "0.10.0", state }));
-    expect(loaded.meta).toMatchObject({ schemaVersion: 15, gameVersion: "0.15.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 16, gameVersion: "0.16.0" });
     expect(loaded.immortalIntels).toEqual({});
     expect(loaded.families[loaded.playerFamilyId].immortalPath).toMatchObject({ unlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0 });
     expect(Object.values(loaded.characters).every(person => person.spiritualAptitude && person.spiritualAptitudeRevealed === false)).toBe(true);
@@ -1212,7 +1212,7 @@ describe("simulation core", () => {
     const servant = Object.values(hired.characters).find(person => person.servantEmployment)!;
     delete servant.servantEmployment!.monthlyWage; delete servant.servantEmployment!.contractKind;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 11, gameVersion: "0.11.0", state: hired }));
-    expect(loaded.meta).toMatchObject({ schemaVersion: 15, gameVersion: "0.15.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 16, gameVersion: "0.16.0" });
     expect(loaded.characters[servant.id].servantEmployment).toMatchObject({ monthlyWage: 1, contractKind: "household" });
   });
 
@@ -1459,6 +1459,86 @@ describe("simulation core", () => {
     const bankrupt = execute(resolved.state, { type: "ADVANCE_TIME", months: 1 });
     expect(bankrupt.state.families[bankrupt.state.playerFamilyId].economy?.bankrupt).toBe(true);
     expect(bankrupt.emittedEvents.some(item => item.type === "FAMILY_BANKRUPTCY_DECLARED")).toBe(true);
+  });
+
+  it("keeps legacy milestones non-terminal and persists a political stance", () => {
+    const state = createGame("political-aspiration"); const family = state.families[state.playerFamilyId];
+    family.objective = "martial_house"; family.projects.martial_hall = 2; family.food = 10_000;
+    state.characters[characterId("duc-binh")].martialRank = "national_champion";
+    const stance = execute(state, { type: "SET_POLITICAL_STANCE", stance: "mercantile" });
+    expect(stance.state.families[stance.state.playerFamilyId].politicalStance).toBe("mercantile");
+    const advanced = execute(stance.state, { type: "ADVANCE_TIME", months: 1 });
+    expect(advanced.state.families[advanced.state.playerFamilyId].flags.objective_martial_house_completed).toBe(true);
+    expect(advanced.state.gameOver).toBeUndefined();
+    expect(advanced.state.world.polities?.["great-liang"]?.rulerName).toBeTruthy();
+  });
+
+  it("migrates legacy victory saves into an ongoing polity-enabled run", () => {
+    const state = createGame("polity-migration");
+    (state as unknown as { gameOver: { reason: string; month: number } }).gameOver = { reason: "legacy_victory", month: 12 };
+    delete (state.world as Partial<typeof state.world>).polities;
+    const loaded = loadSave(JSON.stringify({ schemaVersion: 15, gameVersion: "0.15.0", state }));
+    expect(loaded.gameOver).toBeUndefined();
+    expect(loaded.world.polities?.["great-liang"]?.era).toBe("prosperity");
+    expect(loaded.families[loaded.playerFamilyId].politicalStance).toBe("compliant");
+  });
+
+  it("applies every political stance through the command boundary", () => {
+    let state = createGame("all-political-stances");
+    for (const stance of ["compliant", "mercantile", "martial", "independent"] as const) {
+      const result = execute(state, { type: "SET_POLITICAL_STANCE", stance });
+      expect(result.success).toBe(true);
+      expect(result.emittedEvents[0]).toMatchObject({ type: "POLITICAL_STANCE_SET", payload: { stance } });
+      state = result.state;
+    }
+  });
+
+  it("charges less tax to a mercantile household with the same trading income", () => {
+    const prepared = createGame("polity-tax");
+    const family = prepared.families[prepared.playerFamilyId];
+    family.food = 10_000; prepared.characters[characterId("duc-binh")].occupation = "trader";
+    const compliant = execute(prepared, { type: "ADVANCE_TIME", months: 1 });
+    const mercantileState = structuredClone(prepared); mercantileState.families[mercantileState.playerFamilyId].politicalStance = "mercantile";
+    const mercantile = execute(mercantileState, { type: "ADVANCE_TIME", months: 1 });
+    expect(mercantile.state.families[mercantile.state.playerFamilyId].treasury).toBeGreaterThan(compliant.state.families[compliant.state.playerFamilyId].treasury);
+    expect(compliant.emittedEvents.some(item => item.type === "POLITY_TAX_PAID")).toBe(true);
+  });
+
+  it("raises the local food price under the same war-time polity shock", () => {
+    const peaceful = createGame("polity-market"); const wartime = structuredClone(peaceful);
+    peaceful.world.polities!["great-liang"]!.atWar = false; peaceful.world.polities!["great-liang"]!.commerceModifier = 1.12;
+    wartime.world.polities!["great-liang"]!.atWar = true; wartime.world.polities!["great-liang"]!.commerceModifier = .78;
+    const peaceResult = execute(peaceful, { type: "ADVANCE_TIME", months: 1 });
+    const warResult = execute(wartime, { type: "ADVANCE_TIME", months: 1 });
+    expect(warResult.state.families[warResult.state.playerFamilyId].economy!.market.foodPrice).toBeGreaterThan(peaceResult.state.families[peaceResult.state.playerFamilyId].economy!.market.foodPrice);
+  });
+
+  it("grants the appropriate annual political payoff for mercantile and martial stances", () => {
+    const merchant = createGame("polity-annual-merchant"); merchant.families[merchant.playerFamilyId].food = 10_000; merchant.families[merchant.playerFamilyId].treasury = 10_000; merchant.families[merchant.playerFamilyId].politicalStance = "mercantile";
+    const merchantResult = execute(merchant, { type: "ADVANCE_TIME", months: 12 });
+    expect(merchantResult.state.families[merchantResult.state.playerFamilyId].information).toBeGreaterThanOrEqual(1);
+    const martial = createGame("polity-annual-martial"); martial.families[martial.playerFamilyId].food = 10_000; martial.families[martial.playerFamilyId].treasury = 10_000; martial.families[martial.playerFamilyId].politicalStance = "martial"; martial.world.polities!["great-liang"]!.martialPolicy = "encourage";
+    const martialResult = execute(martial, { type: "ADVANCE_TIME", months: 12 });
+    expect(martialResult.state.families[martialResult.state.playerFamilyId].prestige).toBeGreaterThanOrEqual(martial.families[martial.playerFamilyId].prestige + 1);
+  });
+
+  it("round-trips v16 polity state and restores regional jurisdiction", () => {
+    const state = execute(createGame("polity-roundtrip"), { type: "SET_POLITICAL_STANCE", stance: "independent" }).state;
+    state.world.polities!["great-liang"]!.era = "fragmentation";
+    const loaded = loadSave(serializeSave(state));
+    expect(loaded.meta).toMatchObject({ schemaVersion: 16, gameVersion: "0.16.0" });
+    expect(loaded.world.polities!["great-liang"]!.era).toBe("fragmentation");
+    expect(loaded.world.regions.every(region => region.polityId === "great-liang")).toBe(true);
+    expect(loaded.families[loaded.playerFamilyId].politicalStance).toBe("independent");
+  });
+
+  it("backfills a missing regional jurisdiction without disturbing factions", () => {
+    const state = createGame("polity-jurisdiction-migration");
+    for (const region of state.world.regions) delete (region as Partial<typeof region>).polityId;
+    const knownFactions = Object.keys(state.world.factions);
+    const loaded = loadSave(JSON.stringify({ schemaVersion: 16, gameVersion: "0.16.0", state }));
+    expect(loaded.world.regions.every(region => region.polityId === "great-liang")).toBe(true);
+    expect(Object.keys(loaded.world.factions)).toEqual(knownFactions);
   });
 
   it("compacts more events than V8 can safely accept as spread arguments", () => {

@@ -2,9 +2,10 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { activityId, characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation, type IntelId, type CultivationDuty, type InvestigationApproach, type MartialRank, type ImmortalRitualId, type ActivityType, type OutsiderSpecialty, type RunOriginId, type LegacyObjectiveId, type DoctrineId } from "../../../packages/domain-common/src/index.js";
-import { createGame, execute, loadSave, serializeSave, calculateLegacyScore, RUN_ORIGINS, LEGACY_OBJECTIVES, DOCTRINES } from "../../../packages/simulation-core/src/index.js";
+import { activityId, characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation, type IntelId, type CultivationDuty, type InvestigationApproach, type MartialRank, type ImmortalRitualId, type ActivityType, type OutsiderSpecialty, type RunOriginId, type LegacyObjectiveId, type DoctrineId, type PoliticalStance } from "../../../packages/domain-common/src/index.js";
+import { createGame, execute, loadSave, serializeSave, calculateLegacyScore, RUN_ORIGINS, LEGACY_OBJECTIVES, DOCTRINES, POLITY_ERA_NAMES, POLITICAL_STANCE_NAMES } from "../../../packages/simulation-core/src/index.js";
 import { renderFamilyTree } from "./genealogy.js";
+import { activityLabel, eventDefinitionLabel, type Locale, SUPPORTED_LOCALES } from "../../../packages/i18n/src/index.js";
 
 function argument(name: string, fallback: string): string {
   const index = process.argv.indexOf(name);
@@ -13,6 +14,8 @@ function argument(name: string, fallback: string): string {
 function listArgument(name: string): string[] {
   return argument(name, "").split(",").map(item => item.trim()).filter(Boolean);
 }
+const requestedLocale = argument("--locale", "vi");
+const CLI_LOCALE: Locale = (SUPPORTED_LOCALES as readonly string[]).includes(requestedLocale) ? requestedLocale as Locale : "vi";
 
 function people(state: GameState) { return Object.values(state.characters).filter(person => person.status === "alive"); }
 function number(value: number): string { return Number(value.toFixed(2)).toLocaleString("en-US", { maximumFractionDigits: 2 }); }
@@ -85,6 +88,8 @@ function printStatus(state: GameState): void {
   const legacy = calculateLegacyScore(state);
   console.log(`Khởi nguyên: ${RUN_ORIGINS[family.origin ?? "balanced"].name} · Mục tiêu: ${LEGACY_OBJECTIVES[family.objective ?? "survive_century"].name} · Doctrine: ${(family.doctrines ?? []).join(", ") || "—"}`);
   console.log(`Legacy score: ${legacy.score}${legacy.completed ? " · mục tiêu đã hoàn thành" : ""}`);
+  const polity = Object.values(state.world.polities ?? {})[0];
+  if (polity) console.log(`Triều cục: ${polity.name} · ${POLITY_ERA_NAMES[polity.era]} · ${polity.rulerName} · ổn định ${number(polity.stability)} · thuế ${(polity.taxRate * 100).toFixed(0)}% · ${polity.atWar ? "đang có chiến sự" : "thái bình"}.`);
   const rankPower = ["ordinary", "body_tempering", "bone_strengthening", "strongman", "hero", "national_champion", "grandmaster", "great_grandmaster", "martial_saint"];
   const pillar = people(state).sort((a, b) => rankPower.indexOf(b.martialRank) - rankPower.indexOf(a.martialRank) || b.skills.martialArts - a.skills.martialArts)[0];
   if (pillar && pillar.martialRank !== "ordinary") { const tier = rankPower.indexOf(pillar.martialRank); const farmBonus = [0, 5, 10, 13, 15, 17, 18, 20, 22, 23][Math.max(0, Math.min(9, tier))]!; const deathReduction = [0, 3, 7, 10, 13, 15, 17, 17, 17, 17][Math.max(0, Math.min(9, tier))]!; console.log(`Võ uy: ${rankName(pillar.martialRank)} — ${nameOf(state, pillar.id)} · Farm +${farmBonus}% · Tử vong tự nhiên -${deathReduction}% · Luyện võ người dưới Hào Kiệt +${farmBonus}%`); }
@@ -131,7 +136,7 @@ function printMemberTable(state: GameState, includeDead = false): void {
   if (!includeDead) console.log("Dùng `member <id>` để xem sâu · `members tree` để xem gia phả đầy đủ.");
 }
 function printFamilyTree(state: GameState, livingOnly = false, compact = false): void {
-  console.log(`\n${renderFamilyTree(state, { livingOnly, maxDepth: compact ? 4 : undefined }).join("\n")}`);
+  console.log(`\n${renderFamilyTree(state, CLI_LOCALE, { livingOnly, maxDepth: compact ? 4 : undefined }).join("\n")}`);
 }
 function printMembers(state: GameState): void { printMemberTable(state); }
 function printHistory(state: GameState): void {
@@ -208,10 +213,10 @@ function printActivities(state: GameState): void {
   console.log("\nHOẠT ĐỘNG DÀI HẠN");
   const activities = Object.values(state.activities).filter(item => item.status === "active");
   if (!activities.length) console.log("- Không có hoạt động đang chạy.");
-  for (const item of activities) console.log(`- ${item.id}: ${item.type} · ${Math.round(item.progress * 100)}% · người: ${item.participantIds.join(", ")} · dự kiến xong tháng ${item.expectedCompletionMonth}.`);
+  for (const item of activities) console.log(`- ${item.id}: ${activityLabel(CLI_LOCALE, item.type)} · ${Math.round(item.progress * 100)}% · người: ${item.participantIds.join(", ")} · dự kiến xong tháng ${item.expectedCompletionMonth}.`);
   console.log("\nBIẾN CỐ ĐANG CHỜ");
   if (!state.events.pendingEvents.length) console.log("- Không có.");
-  for (const item of state.events.pendingEvents) console.log(`- ${item.id}: ${item.title}\n  ${item.choices.map(choice => `${choice.id}=${choice.label}`).join(" | ")}`);
+  for (const item of state.events.pendingEvents) console.log(`- ${item.id}: ${item.title} (${eventDefinitionLabel(CLI_LOCALE, item.definitionId)})\n  ${item.choices.map(choice => `${choice.id}=${choice.label}`).join(" | ")}`);
 }
 function printProjects(state: GameState): void { const f = state.families[state.playerFamilyId]; const names: Record<string, string> = { training_ground: "Võ trường", martial_hall: "Võ đường" }; console.log("\nCông trình gia tộc:"); for (const [id, level] of Object.entries(f.projects)) console.log(`- ${names[id] ?? id}: cấp ${level}${id === "housing" ? ` (không giới hạn · ${housingCapacity(state)} chỗ, ${familySuiteCapacity(state)} gia thất)` : id === "martial_hall" ? "/3" : "/5"}`); }
 function printResearch(state: GameState): void { const research = state.families[state.playerFamilyId].research; const names = { agriculture: "Nông chính", wellness: "Dưỡng sinh", martial: "Võ học" }; console.log("\nTộc học viện:"); for (const id of ["agriculture", "wellness", "martial"] as const) { const track = research.tracks[id]; console.log(`- ${names[id]}: cấp ${track.level}/5 · ${track.level >= 5 ? "đã hoàn thành" : `${number(track.xp)}/${Math.round(200 * ((track.level + 1) ** 1.5))} XP`} · tổng ${number(track.totalXp)}.`); } console.log(`- Trọng tâm: ${research.active ? names[research.active] : "chưa đặt"}.`); }
@@ -247,6 +252,13 @@ function printOriginSetup(state: GameState): void {
   if (director) console.log(`Nhịp event: nguy cơ ${director.threatClock} · cơ hội ${director.opportunityClock} · đà tâm nguyện ${director.requestMomentum ?? 0}.`);
   console.log(`Có thể đổi bằng objective <id>; doctrine adopt|drop <id>.`);
 }
+function printPolity(state: GameState): void {
+  const family = state.families[state.playerFamilyId]; const polities = Object.values(state.world.polities ?? {});
+  console.log("\nQuốc gia & triều đình:");
+  if (!polities.length) { console.log("- Thiên hạ chưa có polity state trong save này; hãy save/load lại để migrate."); return; }
+  for (const polity of polities) console.log(`- ${polity.name} · ${POLITY_ERA_NAMES[polity.era]} · ${polity.dynasty} triều · ${polity.rulerName}\n  Ổn định ${number(polity.stability)}/100 · thuế ${(polity.taxRate * 100).toFixed(0)}% · thương lộ ×${number(polity.commerceModifier)} · võ ${polity.martialPolicy} · tiên ${polity.immortalPolicy} · ${polity.atWar ? "chiến sự" : "thái bình"}.`);
+  console.log(`Lập trường Phạm gia: ${POLITICAL_STANCE_NAMES[family.politicalStance ?? "compliant"]}. Dùng stance compliant|mercantile|martial|independent để đổi.`);
+}
 function printHelp(): void {
   console.log(`
 Lệnh:
@@ -276,6 +288,9 @@ Lệnh:
   objective <id>                          Đặt mục tiêu legacy
   doctrine adopt <id>                     Thêm doctrine
   doctrine drop <id>                      Bỏ doctrine
+  polity                                  Xem quốc gia, hoàng đế, triều cục và thuế
+  stance <compliant|mercantile|martial|independent>
+                                          Chọn lập trường với triều đình
   martial-arts                            Xem võ học gia tộc đang có
   immortal                                Xem tin tiên, liên hệ, linh điền và người tu luyện
   investigate <tin> <người> <cách> <0-100>
@@ -444,6 +459,7 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
     return { state: current, quit: false };
   }
   if (verb === "origin") { printOriginSetup(current); return { state: current, quit: false }; }
+  if (verb === "polity") { printPolity(current); return { state: current, quit: false }; }
   if (verb === "objective") {
     const objective = args[0] as LegacyObjectiveId | undefined;
     if (!objective || !["survive_century", "martial_house", "merchant_league", "healer_legacy", "immortal_foothold"].includes(objective)) { console.log("Mục tiêu không hợp lệ."); return { state: current, quit: false }; }
@@ -455,6 +471,10 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
     if (action === "adopt") result = execute(current, { type: "ADOPT_DOCTRINE", doctrine });
     else if (action === "drop") result = execute(current, { type: "DROP_DOCTRINE", doctrine });
     else { console.log("Dùng doctrine adopt <id> hoặc doctrine drop <id>."); return { state: current, quit: false }; }
+  } else if (verb === "stance") {
+    const stance = args[0] as PoliticalStance | undefined;
+    if (!stance || !["compliant", "mercantile", "martial", "independent"].includes(stance)) { console.log("Lập trường không hợp lệ."); return { state: current, quit: false }; }
+    result = execute(current, { type: "SET_POLITICAL_STANCE", stance });
   } else if (verb === "request-yes" || verb === "request-no") {
     result = execute(current, { type: "RESPOND_CHARACTER_REQUEST", characterId: characterId(args[0] ?? ""), support: verb === "request-yes" });
   } else if (verb === "save") {
@@ -571,7 +591,7 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
   } else if (verb === "advance") {
     const value = args[0] ?? "";
     result = value === "1m" ? execute(current, { type: "ADVANCE_TIME", months: 1 }) : value === "1y" ? execute(current, { type: "ADVANCE_TIME", months: 12 }) : value.endsWith("d") ? execute(current, { type: "ADVANCE_DAYS", days: Number(value.slice(0, -1)) }) : execute(current, { type: "ADVANCE_TIME", months: Number(value) });
-  } else { console.log("Lệnh không hợp lệ. Gõ help để xem các lệnh."); return { state: current, quit: false }; }
+  } else if (!result) { console.log("Lệnh không hợp lệ. Gõ help để xem các lệnh."); return { state: current, quit: false }; }
 
   if (!result.success) console.log(`Không thực hiện: ${result.errors.map(error => error.message).join(" ")}`);
   else if (verb === "advance" && result.reports.length) {

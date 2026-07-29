@@ -33,6 +33,8 @@ export type ImmortalRumorTruth = "scam" | "spirit_herb" | "ancient_trace" | "wan
 export type InvestigationApproach = "inquire" | "purchase" | "track" | "decode";
 export type WorldFactionKind = "martial_clan" | "immortal_clan";
 export type WorldEncounterKind = "discovery" | "exchange" | "rivalry" | "alliance" | "warning" | "rescue";
+export type PolityEra = "prosperity" | "militarization" | "corruption" | "succession" | "fragmentation" | "restoration";
+export type PoliticalStance = "compliant" | "mercantile" | "martial" | "independent";
 export type ActivityType = "escort_caravan" | "investigate" | "hire_outsider";
 export type ActivityStatus = "active" | "completed" | "failed" | "cancelled";
 export type OutsiderSpecialty = "merchant" | "detective" | "guide" | "martial_trainer";
@@ -253,6 +255,7 @@ export interface FamilyState {
   activeStrategy: FamilyStrategy;
   origin?: RunOriginId;
   objective?: LegacyObjectiveId;
+  politicalStance?: PoliticalStance;
   doctrines?: DoctrineId[];
   legacyScore?: number;
   /** Memory shared by origin content and future faction content. */
@@ -415,7 +418,19 @@ export interface EventChoice {
   id: string;
   label: string;
   description: string;
+  /** Locale-neutral presentation data. The legacy text fields remain for old saves. */
+  labelText?: LocalizedText;
+  descriptionText?: LocalizedText;
   effects: EffectDefinition[];
+}
+
+/**
+ * A player-facing text token stored by the simulation without choosing a
+ * language. Renderers resolve it through their own locale catalog.
+ */
+export interface LocalizedText {
+  key: string;
+  values?: Record<string, string | number | boolean>;
 }
 
 export interface PendingEvent {
@@ -423,6 +438,9 @@ export interface PendingEvent {
   definitionId: string;
   title: string;
   description: string;
+  /** Locale-neutral content for new events; title/description support old saves. */
+  titleText?: LocalizedText;
+  descriptionText?: LocalizedText;
   createdAtMonth: number;
   choices: EventChoice[];
   context: Record<string, unknown>;
@@ -455,7 +473,9 @@ export interface FamilyDecision {
   day: number;
   decidedBy: "leader" | "steward";
   action: string;
+  actionText?: LocalizedText;
   reason: string;
+  reasonText?: LocalizedText;
   characterIds?: CharacterId[];
 }
 
@@ -464,7 +484,9 @@ export interface HistoryEntry {
   month: number;
   category: "birth" | "death" | "marriage" | "succession" | "major_event";
   title: string;
+  titleText?: LocalizedText;
   description: string;
+  descriptionText?: LocalizedText;
   characterIds?: CharacterId[];
   familyIds?: FamilyId[];
   importance: 1 | 2 | 3 | 4 | 5;
@@ -487,6 +509,23 @@ export interface WorldRegionState {
   y: number;
   danger: number;
   prosperity: number;
+  polityId?: string;
+}
+
+export interface WorldPolityState {
+  id: string;
+  name: string;
+  dynasty: string;
+  rulerName: string;
+  capitalRegionId: string;
+  era: PolityEra;
+  stability: number;
+  taxRate: number;
+  commerceModifier: number;
+  martialPolicy: "restrict" | "neutral" | "encourage";
+  immortalPolicy: "ignore" | "watch" | "suppress";
+  atWar: boolean;
+  lastTransitionMonth: number;
 }
 
 export interface WorldFactionState {
@@ -517,6 +556,7 @@ export interface WorldEncounterState {
 
 export interface WorldState {
   regions: WorldRegionState[];
+  polities?: Record<string, WorldPolityState>;
   factions: Record<string, WorldFactionState>;
   encounters: WorldEncounterState[];
   rng: RandomState;
@@ -586,7 +626,7 @@ export interface GameState {
   events: EventRuntimeState;
   world: WorldState;
   perspective: PlayerPerspectiveState;
-  gameOver?: { reason: "extinct" | "legacy_victory"; month: number; objective?: LegacyObjectiveId; score?: number };
+  gameOver?: { reason: "extinct"; month: number };
 }
 
 export interface BaseDomainEvent {
@@ -614,6 +654,7 @@ export type GameCommand =
   | { type: "SET_GOVERNANCE_MODE"; mode: GovernanceMode }
   | { type: "SET_FAMILY_STRATEGY"; strategy: FamilyStrategy }
   | { type: "SET_LEGACY_OBJECTIVE"; objective: LegacyObjectiveId }
+  | { type: "SET_POLITICAL_STANCE"; stance: PoliticalStance }
   | { type: "ADOPT_DOCTRINE"; doctrine: DoctrineId }
   | { type: "DROP_DOCTRINE"; doctrine: DoctrineId }
   | { type: "RESPOND_CHARACTER_REQUEST"; characterId: CharacterId; support: boolean }
@@ -645,7 +686,9 @@ export type GameCommand =
 
 export interface GameReport {
   title: string;
+  titleText?: LocalizedText;
   lines: string[];
+  lineTexts?: LocalizedText[];
 }
 
 export interface GameError { code: string; message: string }

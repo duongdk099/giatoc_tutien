@@ -1,6 +1,7 @@
 {
   "files": [],
   "references": [
+    { "path": "packages/i18n" },
     { "path": "packages/domain-common" },
     { "path": "packages/simulation-core" },
     { "path": "packages/game-read-model" },

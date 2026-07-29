@@ -4,7 +4,7 @@ MVP simulation core for a generational cultivation-family management game.
 
 ## Current milestone
 
-Version 0.15 adds run identity (`origin`, `objective`, `doctrine`), character personality/ambition/stress, personal character requests, a general event director, and a legacy score / ending line layered onto the existing monthly economy and health runtime. CLI can now inspect objective progress, doctrine effects and persistent rival memory; personal requests can form short escalating arcs, while debt, rival and healer events leave lasting consequences. Saves migrate to schema v15; the immortal-path loop remains playable through Foundation Establishment.
+Version 0.16 turns legacy objectives into non-terminal aspirations and adds the first polity layer: the Đại Lương dynasty has a ruler, era, stability, taxes, trade/martial policy and war state that evolve over time. CLI exposes `polity` and `stance` so a family can react as loyalists, merchants, martial households or independents. Saves migrate to schema v16; runs continue indefinitely unless the family becomes extinct.
 
 ## Implemented household rules
 
@@ -105,7 +105,7 @@ npm run web:dev
 npm run web:build
 ```
 
-Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, **Truyền thừa**, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, Economy có market/activity/event workflow đầy đủ theo command core, còn Truyền thừa cho phép đổi objective/doctrine, xử lý personal request, xem rival memory, dạy học và quyết đơn nhập tộc. Tạo run mới trong Cài đặt chọn được seed, origin, objective, doctrine và governance. UI cũng có thực hành võ theo ngày, gán hàng loạt nông/thương, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON, annual analytics, genealogy SVG và Three.js có fallback. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
+Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, **Truyền thừa**, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, Economy có market/activity/event workflow đầy đủ theo command core, còn Truyền thừa cho phép đổi objective/doctrine, xử lý personal request, xem rival memory, dạy học và quyết đơn nhập tộc. Bản đồ Thiên hạ hiển thị triều đình quản hạt, quân chủ, thời đại, ổn định, thuế và cho chọn trực tiếp bốn lập trường chính trị. Cài đặt cho chọn tiếng Việt, English hoặc français; lựa chọn được lưu trong trình duyệt và áp dụng lại ngay cho UI chrome, Economy, và một phần lớp điều khiển Three.js. Tạo run mới trong Cài đặt chọn được seed, origin, objective, doctrine và governance. UI cũng có thực hành võ theo ngày, gán hàng loạt nông/thương, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON, annual analytics, genealogy SVG và Three.js có fallback. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
 
 Để thử luật chơi trực tiếp trong terminal:
 

@@ -130,6 +130,9 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
           cancelled: Boolean(result.cancelled),
         });
       }
+      // Unlock before publishing the ready state. Otherwise a just-enabled button can
+      // be clicked in the tiny window where pendingRef still drops the next command.
+      pendingRef.current = false;
       applyResult(result);
       return result;
     } catch (caught) {
@@ -151,7 +154,13 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
   const importSave = useCallback(async (json: string): Promise<boolean> => {
     if (pendingRef.current) return false;
     pendingRef.current = true; setStatus("running"); setErrors([]);
-    try { applyResult(await client.load(json)); setReports([]); return true; }
+    try {
+      const result = await client.load(json);
+      pendingRef.current = false;
+      applyResult(result);
+      setReports([]);
+      return true;
+    }
     catch (caught) { setErrors(caught as GameError[]); setStatus(state?.gameOver ? "game-over" : state ? "ready" : "error"); return false; }
     finally { pendingRef.current = false; }
   }, [applyResult, client, state]);
@@ -162,7 +171,12 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
     try {
       let result = await client.create(seed.trim() || "normal-001", setup);
       if (mode !== "manual") result = await client.command({ type: "SET_GOVERNANCE_MODE", mode });
-      applyResult(result); setReports([]); setLastAdvance(undefined); return true;
+      // Publish the ready state only after the command gate is open.
+      pendingRef.current = false;
+      applyResult(result);
+      setReports([]);
+      setLastAdvance(undefined);
+      return true;
     } catch (caught) { setErrors(caught as GameError[]); setStatus(state?.gameOver ? "game-over" : state ? "ready" : "error"); return false; }
     finally { pendingRef.current = false; }
   }, [applyResult, client, state]);

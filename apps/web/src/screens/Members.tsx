@@ -3,16 +3,19 @@ import { Filter, Search, SlidersHorizontal, UserRound } from "lucide-react";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { CharacterId, CultivationDuty, MartialRank, Occupation } from "../../../../packages/domain-common/src/index.js";
-import { ageOf, cultivationName, DUTY_NAMES, MARTIAL_RANK_NAMES, MARTIAL_RANK_ORDER, nameOf, OCCUPATION_NAMES } from "../../../../packages/game-read-model/src/index.js";
+import { ageOf, MARTIAL_RANK_ORDER, nameOf } from "../../../../packages/game-read-model/src/index.js";
+import { cultivationDutyLabel, cultivationRealmLabel, martialRankLabel, occupationLabel } from "../../../../packages/i18n/src/index.js";
 import { CharacterSheet } from "../components/CharacterSheet.js";
 import { Button, Empty, ScreenHeader, format } from "../components/ui.js";
 import { useGameSession } from "../session/GameSession.js";
+import { useLocale } from "../i18n.js";
 
 type Kind = "all" | "clan" | "servant" | "martial" | "cultivator" | "idle";
 type Sort = "power" | "name" | "age" | "intelligence" | "health";
 
 export default function MembersScreen() {
   const { state, preferences } = useGameSession();
+  const { locale, t } = useLocale();
   const navigate = useNavigate(); const params = useParams();
   const [query, setQuery] = useState(""); const deferredQuery = useDeferredValue(query);
   const [kind, setKind] = useState<Kind>("all"); const [sort, setSort] = useState<Sort>("power");
@@ -44,26 +47,26 @@ export default function MembersScreen() {
   if (!state) return null;
   const open = (id: CharacterId) => navigate(`/clan/members/${id}`);
   return <div className="screen">
-    <ScreenHeader eyebrow="Sổ bộ gia tộc" title="Nhân khẩu" description={`${members.length} người phù hợp bộ lọc hiện tại`} actions={<Button variant="ghost" icon={<SlidersHorizontal />} onClick={() => { setKind("all"); setOccupation("all"); setRank("all"); setDuty("all"); }}>Xóa lọc</Button>} />
-    <section className="filter-bar" aria-label="Lọc nhân khẩu">
-      <label className="search-field"><Search /><input aria-label="Tìm nhân vật" placeholder="Tìm theo tên…" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <label><Filter /><select aria-label="Nhóm nhân vật" value={kind} onChange={event => setKind(event.target.value as Kind)}><option value="all">Tất cả người sống</option><option value="clan">Tộc nhân</option><option value="servant">Nhân sự thuê</option><option value="martial">Võ giả</option><option value="cultivator">Tu sĩ</option><option value="idle">Đang nhàn rỗi</option></select></label>
-      <select aria-label="Nghề nghiệp" value={occupation} onChange={event => setOccupation(event.target.value as Occupation | "all")}><option value="all">Mọi nghề</option>{Object.entries(OCCUPATION_NAMES).filter(([id]) => id !== "cultivator").map(([id, label]) => <option value={id} key={id}>{label}</option>)}</select>
-      <select aria-label="Cảnh giới võ" value={rank} onChange={event => setRank(event.target.value as MartialRank | "all")}><option value="all">Mọi cảnh giới</option>{MARTIAL_RANK_ORDER.map(id => <option value={id} key={id}>{MARTIAL_RANK_NAMES[id]}</option>)}</select>
-      <select aria-label="Sắp xếp" value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="power">Sức mạnh</option><option value="name">Tên</option><option value="age">Tuổi</option><option value="intelligence">Trí lực</option><option value="health">Sức khỏe</option></select>
+    <ScreenHeader eyebrow={t("member.eyebrow")} title={t("nav.members")} description={t("member.matching", { count: members.length })} actions={<Button variant="ghost" icon={<SlidersHorizontal />} onClick={() => { setKind("all"); setOccupation("all"); setRank("all"); setDuty("all"); }}>{t("member.clearFilters")}</Button>} />
+    <section className="filter-bar" aria-label={t("member.filters")}>
+      <label className="search-field"><Search /><input aria-label={t("member.search")} placeholder={t("member.searchPlaceholder")} value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <label><Filter /><select aria-label={t("member.group")} value={kind} onChange={event => setKind(event.target.value as Kind)}><option value="all">{t("member.allLiving")}</option><option value="clan">{t("member.clan")}</option><option value="servant">{t("member.hired")}</option><option value="martial">{t("member.martial")}</option><option value="cultivator">{t("member.cultivator")}</option><option value="idle">{t("member.idle")}</option></select></label>
+      <select aria-label={t("member.occupation")} value={occupation} onChange={event => setOccupation(event.target.value as Occupation | "all")}><option value="all">{t("member.allOccupations")}</option>{(["farmer", "trader", "teacher", "scholar", "physician", "trainer", "artisan"] as Occupation[]).map(id => <option value={id} key={id}>{occupationLabel(locale, id)}</option>)}</select>
+      <select aria-label={t("member.rank")} value={rank} onChange={event => setRank(event.target.value as MartialRank | "all")}><option value="all">{t("member.allRanks")}</option>{MARTIAL_RANK_ORDER.map(id => <option value={id} key={id}>{martialRankLabel(locale, id)}</option>)}</select>
+      <select aria-label={t("member.sort")} value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="power">{t("member.power")}</option><option value="name">{t("member.name")}</option><option value="age">{t("member.age")}</option><option value="intelligence">{t("member.intelligence")}</option><option value="health">{t("member.health")}</option></select>
     </section>
-    {!members.length ? <Empty title="Không tìm thấy nhân vật">Thử bỏ bớt bộ lọc hoặc dùng từ khóa khác.</Empty> : <div className="member-table">
-      <div className="member-head" role="row"><span>Nhân vật</span><span>Tuổi</span><span>Cảnh giới</span><span>Trí / Sức / Võ</span><span>Nhiệm vụ</span></div>
+    {!members.length ? <Empty title={t("member.emptyTitle")}>{t("member.emptyDescription")}</Empty> : <div className="member-table">
+      <div className="member-head" role="row"><span>{t("member.character")}</span><span>{t("member.age")}</span><span>{t("member.realm")}</span><span>{t("member.stats")}</span><span>{t("member.duty")}</span></div>
       <div className="member-scroll" ref={parentRef} role="grid" aria-rowcount={members.length}>
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
           {virtualizer.getVirtualItems().map(row => {
             const person = members[row.index]!;
-            return <button aria-label={`Mở hồ sơ ${nameOf(person)}`} className="member-row" key={person.id} onClick={() => open(person.id)} style={{ height: row.size, transform: `translateY(${row.start}px)` }}>
-              <span className="member-identity"><i className={person.cultivation ? "spirit" : ""}>{person.cultivation ? "仙" : <UserRound />}</i><span><b>{nameOf(person)}</b><small>{person.householdRole === "servant" ? person.servantEmployment?.contractKind === "martial_retainer" ? "Võ khách" : "Người hầu" : `Đời ${person.identity.generation}`}</small></span></span>
-              <span data-label="Tuổi">{ageOf(person, state.clock.totalMonths)}</span>
-              <span data-label="Cảnh giới"><b>{person.cultivation ? cultivationName(person) : MARTIAL_RANK_NAMES[person.martialRank]}</b></span>
-              <span data-label="Chỉ số">{format(person.attributes.intelligence, 0)} / {format(person.attributes.health, 0)} / {format(person.skills.martialArts, 0)}</span>
-              <span data-label="Nhiệm vụ">{person.cultivation ? DUTY_NAMES[person.cultivation.duty] : person.occupation ? OCCUPATION_NAMES[person.occupation] : "Nội vụ"}</span>
+            return <button aria-label={t("member.openProfile", { name: nameOf(person) })} className="member-row" key={person.id} onClick={() => open(person.id)} style={{ height: row.size, transform: `translateY(${row.start}px)` }}>
+              <span className="member-identity"><i className={person.cultivation ? "spirit" : ""}>{person.cultivation ? "仙" : <UserRound />}</i><span><b>{nameOf(person)}</b><small>{person.householdRole === "servant" ? person.servantEmployment?.contractKind === "martial_retainer" ? t("member.retainer") : t("member.servant") : t("member.generation", { generation: person.identity.generation })}</small></span></span>
+              <span data-label={t("member.age")}>{ageOf(person, state.clock.totalMonths)}</span>
+              <span data-label={t("member.realm")}><b>{person.cultivation ? cultivationRealmLabel(locale, person.cultivation.realm, person.cultivation.layer) : martialRankLabel(locale, person.martialRank)}</b></span>
+              <span data-label={t("member.stats")}>{format(person.attributes.intelligence, 0)} / {format(person.attributes.health, 0)} / {format(person.skills.martialArts, 0)}</span>
+              <span data-label={t("member.duty")}>{person.cultivation ? cultivationDutyLabel(locale, person.cultivation.duty) : person.occupation ? occupationLabel(locale, person.occupation) : t("member.household")}</span>
             </button>;
           })}
         </div>

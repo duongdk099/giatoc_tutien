@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGame, execute, loadSave, serializeSave } from "../../../packages/simulation-core/src/index.js";
 import { App } from "./App.js";
+import { AUTOSAVE_KEY } from "./session/GameSession.js";
 
 class MockWorker {
   onmessage?: (event: MessageEvent) => void;
@@ -55,6 +56,7 @@ describe("web UI v2", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Phạm gia" })).toBeTruthy();
     expect(await screen.findByRole("img", { name: "Đại bản doanh 3D đang sinh hoạt" })).toBeTruthy();
+    expect(screen.queryByText(/hero · Võ lực/)).toBeNull();
     fireEvent.click(document.querySelector('a[href="/clan/members"]')!);
     expect(await screen.findByRole("heading", { name: "Nhân khẩu" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Tìm theo tên…")).toBeTruthy();
@@ -105,10 +107,15 @@ describe("web UI v2", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Bản đồ thế lực", level: 1 })).toBeTruthy();
     const scene = await screen.findByRole("img", { name: "Bản đồ 3D các vùng đất và thế lực" });
-    expect(scene.textContent).toMatch(/WebGL chưa khả dụng/);
+    expect(scene.textContent).toMatch(/Đồ họa 3D chưa khả dụng/);
     fireEvent.click(screen.getByRole("button", { name: "Bản đồ 2D" }));
     expect(screen.getByRole("button", { name: /Nam Sơn/ })).toBeTruthy();
     expect(screen.getAllByText(/Nguy hiểm 2\/5 · Phồn thịnh 3\/5/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Triều đình & lập trường" })).toBeTruthy();
+    for (const stance of ["Trọng thương", "Lập võ công", "Tự chủ", "Thuận triều"]) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(stance) }));
+      await waitFor(() => expect(screen.getByRole("button", { name: new RegExp(stance) }).hasAttribute("disabled")).toBe(true));
+    }
   });
 
   it("renders the analytics route from saved annual snapshots", async () => {
@@ -119,19 +126,66 @@ describe("web UI v2", () => {
     expect(screen.getByText(/Dữ liệu được ghi từ năm/)).toBeTruthy();
   });
 
+  it("switches the interface between Vietnamese, English and French", async () => {
+    window.history.pushState({}, "", "/settings");
+    render(<App />);
+    const language = await screen.findByRole("combobox", { name: "Ngôn ngữ giao diện" });
+    fireEvent.change(language, { target: { value: "en" } });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy());
+    expect(document.documentElement.lang).toBe("en");
+    fireEvent.change(screen.getByRole("combobox", { name: "Interface language" }), { target: { value: "fr" } });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Paramètres" })).toBeTruthy());
+    expect(document.documentElement.lang).toBe("fr");
+  });
+
+  it("renders the migrated overview chrome in English", async () => {
+    localStorage.setItem("pham-gia-ky-locale", "en");
+    render(<App />);
+    expect(await screen.findByText("Clan overview")).toBeTruthy();
+    expect(screen.getByText("Recommended actions")).toBeTruthy();
+    expect(screen.getByText("Resources and defense")).toBeTruthy();
+    expect(screen.queryByText("Việc nên làm")).toBeNull();
+  });
+
   it("renders complete economy controls for market, activities and event queue", async () => {
     window.history.pushState({}, "", "/management/economy");
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Kinh tế", level: 1 })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Thị trường lương thực" })).toBeTruthy();
     expect(screen.getByText("Thương nhân bán hàng")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Lập activity mới" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Lập hoạt động mới" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Hộ tống thương đội/ }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: /Thuê người ngoài/ })[0]);
     expect(screen.getByText("Chuyên môn cần tìm")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Chọn người tham gia" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Activity đang chạy" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Hoạt động đang chạy" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Biến cố đang chờ" })).toBeTruthy();
+  });
+
+  it("renders localized event metadata instead of an internal definition ID", async () => {
+    const state = createGame("event-presentation-test");
+    state.events.pendingEvents.push({
+      id: "pending-polity-test", definitionId: "polity_decree", title: "Đại Lương ban tân lệnh",
+      description: "Triều đình thay đổi luật thuế và thương lộ.", createdAtMonth: 80, context: {},
+      choices: [{ id: "comply", label: "Tuân theo", description: "Giữ quan hệ ổn định.", effects: [] }],
+    });
+    localStorage.setItem(AUTOSAVE_KEY, serializeSave(state));
+    window.history.pushState({}, "", "/management/economy");
+    render(<App />);
+    expect(await screen.findByText("Đại Lương ban tân lệnh")).toBeTruthy();
+    expect(screen.getByText(/Tân lệnh triều đình · Tạo tháng 80/)).toBeTruthy();
+    expect(screen.queryByText(/polity_decree/)).toBeNull();
+  });
+
+  it("renders a localized martial rank instead of the rank enum", async () => {
+    const state = createGame("martial-rank-presentation-test");
+    const fighter = Object.values(state.characters).find(person => person.status === "alive")!;
+    fighter.martialRank = "hero";
+    fighter.skills.martialArts = 312;
+    localStorage.setItem(AUTOSAVE_KEY, serializeSave(state));
+    render(<App />);
+    expect(await screen.findByText(/Hào Kiệt · Võ lực 312/)).toBeTruthy();
+    expect(screen.queryByText(/hero · Võ lực 312/)).toBeNull();
   });
 
   it("renders the legacy screen with doctrine, rival and request controls", async () => {
@@ -139,8 +193,19 @@ describe("web UI v2", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Truyền thừa", level: 1 })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Mục tiêu truyền thừa" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Gia phong (Doctrine)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Gia phong" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Tâm nguyện nhân vật" })).toBeTruthy();
-    expect(screen.getByText(/Rival & nhịp biến cố/)).toBeTruthy();
+    expect(screen.getByText(/Đối thủ & nhịp biến cố/)).toBeTruthy();
+  });
+
+  it("sends objective and doctrine commands from the legacy UI", async () => {
+    window.history.pushState({}, "", "/management/legacy");
+    render(<App />);
+    await screen.findByRole("heading", { name: "Truyền thừa", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: /Võ đạo thế gia/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Võ đạo thế gia/ }).hasAttribute("disabled")).toBe(true));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Trọng danh dự/ }).hasAttribute("disabled")).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: /Trọng danh dự/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Trọng danh dự/ }).textContent).toContain("Bỏ"));
   });
 });

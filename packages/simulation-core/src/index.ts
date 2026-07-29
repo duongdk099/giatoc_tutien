@@ -3,7 +3,7 @@ import {
   type GameCommand, type GameState, type CommandResult, type FamilyState, type RandomState,
   type SaveGame, type FamilyStrategy, type GovernanceMode, type FamilyProjectId, type SupportSupplyId, type FamilyExpertiseId, type FamilyResearchId, type FamilyAssetId, type FamilyVocationalId,
   type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank, type FamilyAnnualSnapshot,
-  type WorldState, type WorldFactionState, type WorldEncounterKind, type PlayerPerspectiveState, type PersonalActionType, type PersonalEventKind, type ImmortalRitualId,
+  type WorldState, type WorldFactionState, type WorldEncounterKind, type WorldPolityState, type PolityEra, type PoliticalStance, type PlayerPerspectiveState, type PersonalActionType, type PersonalEventKind, type ImmortalRitualId,
   type ActivityType, type ActivityInstance, type ActivityInstanceId, type EventChoice, type EffectDefinition, type ResourceId, type OutsiderSpecialty,
   type RunOriginId, type LegacyObjectiveId, type DoctrineId, type CharacterAmbition, type CharacterPersonality,
 } from "../../domain-common/src/index.js";
@@ -17,7 +17,7 @@ const FAMILY_MARTIAL_ART_ID = "pham-basic-fist";
 const FOOD_BASE_PRICE = 3;
 const FOOD_MARKET_PRICE = 3.6;
 const MAX_FAMILY_EXPERTISE_LEVEL = 20;
-const MAX_FAMILY_RESEARCH_LEVEL = 5;
+const MAX_FAMILY_RESEARCH_LEVEL = 5; 
 const MAX_ANNUAL_SNAPSHOTS = 1_000;
 const IMMORTAL_RUMOR_COOLDOWN_MONTHS = 18;
 const IMMORTAL_RITUAL_COOLDOWN_MONTHS = 3;
@@ -109,7 +109,7 @@ function nextPersonal(state: GameState): number { return nextRandom(state.perspe
 function chancePersonal(state: GameState, probability: number): boolean { return nextPersonal(state) < Math.max(0, Math.min(1, probability)); }
 
 function createWorld(seed: string): WorldState {
-  const regions = [
+  const regions: WorldState["regions"] = [
     { id: "nam-son", name: "Nam Sơn", description: "Huyện sơn cước nơi Phạm gia lập nghiệp.", x: 48, y: 72, danger: 2, prosperity: 3 },
     { id: "thanh-ha", name: "Thanh Hà", description: "Thủy lộ phồn thịnh, thương đội và tiêu cục tụ hội.", x: 24, y: 46, danger: 2, prosperity: 5 },
     { id: "bac-linh", name: "Bắc Lĩnh", description: "Núi cao nhiều khoáng mạch, võ phái tranh chấp liên miên.", x: 52, y: 18, danger: 4, prosperity: 2 },
@@ -133,7 +133,25 @@ function createWorld(seed: string): WorldState {
     secrecy, discovered: kind === "martial_clan" && index < 2, relation: 0, traits,
     ...(kind === "martial_clan" && index < 2 ? { discoveredAtMonth: 0 } : {}),
   } satisfies WorldFactionState]));
-  return { regions, factions, encounters: [], rng: createRandomState(`${seed}|world`) };
+  const polity: WorldPolityState = { id: "great-liang", name: "Đại Lương", dynasty: "Lương", rulerName: "Lương Minh Đế", capitalRegionId: "dong-nguyen", era: "prosperity", stability: 76, taxRate: .08, commerceModifier: 1.12, martialPolicy: "neutral", immortalPolicy: "watch", atWar: false, lastTransitionMonth: 0 };
+  for (const region of regions) region.polityId = polity.id;
+  return { regions, polities: { [polity.id]: polity }, factions, encounters: [], rng: createRandomState(`${seed}|world`) };
+}
+
+const POLITY_ERA_RULES: Record<PolityEra, Omit<WorldPolityState, "id" | "name" | "dynasty" | "rulerName" | "capitalRegionId" | "era" | "lastTransitionMonth">> = {
+  prosperity: { stability: 76, taxRate: .08, commerceModifier: 1.12, martialPolicy: "neutral", immortalPolicy: "watch", atWar: false },
+  militarization: { stability: 62, taxRate: .12, commerceModifier: .94, martialPolicy: "encourage", immortalPolicy: "watch", atWar: true },
+  corruption: { stability: 48, taxRate: .15, commerceModifier: .92, martialPolicy: "neutral", immortalPolicy: "ignore", atWar: false },
+  succession: { stability: 38, taxRate: .10, commerceModifier: .86, martialPolicy: "encourage", immortalPolicy: "watch", atWar: true },
+  fragmentation: { stability: 24, taxRate: .06, commerceModifier: .78, martialPolicy: "neutral", immortalPolicy: "ignore", atWar: true },
+  restoration: { stability: 58, taxRate: .09, commerceModifier: 1.03, martialPolicy: "restrict", immortalPolicy: "suppress", atWar: false },
+};
+export const POLITY_ERA_NAMES: Record<PolityEra, string> = { prosperity: "Thịnh trị", militarization: "Võ trị", corruption: "Tham chính", succession: "Tranh ngôi", fragmentation: "Loạn thế", restoration: "Trung hưng" };
+export const POLITICAL_STANCE_NAMES: Record<PoliticalStance, string> = { compliant: "Thuận triều", mercantile: "Trọng thương", martial: "Lập võ công", independent: "Tự chủ" };
+function homePolity(state: GameState): WorldPolityState {
+  const world = state.world; world.polities ??= createWorld(state.meta.seed).polities;
+  const region = world.regions.find(item => item.id === "nam-son") ?? world.regions[0]!;
+  return world.polities![region.polityId ?? "great-liang"] ?? Object.values(world.polities!)[0]!;
 }
 
 function createPerspective(seed: string): PlayerPerspectiveState {
@@ -226,7 +244,7 @@ function event(state: GameState, type: string, payload: Record<string, unknown>)
 
 export function createGame(seed = "normal-001", setup: GameSetupOptions = {}): GameState {
   const state: GameState = {
-    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 15, gameVersion: "0.15.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "health", "economy", "activity", "event", "legacy", "immortal-path", "world", "perspective"] },
+    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 16, gameVersion: "0.16.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "health", "economy", "activity", "event", "legacy", "immortal-path", "world", "perspective", "polity"] },
     clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [], activities: {}, events: { pendingEvents: [], occurrenceCounts: {}, cooldownUntil: {} }, world: createWorld(seed), perspective: createPerspective(seed),
   };
   const specs = [
@@ -248,7 +266,7 @@ export function createGame(seed = "normal-001", setup: GameSetupOptions = {}): G
   for (const child of ["tuan-kiet", "minh-chau"]) { state.characters[characterId(child)].parents = [characterId("duc-binh"), characterId("thi-nguyet")]; for (const parent of ["duc-binh", "thi-nguyet"]) state.characters[characterId(parent)].children.push(characterId(child)); }
   const annualFoodReserve = monthlyFoodDemand(state) * 12;
   const boostedStarter = seed === "normal-001";
-  state.families[FAMILY_ID] = { id: FAMILY_ID, name: "Phạm gia", founderId: characterId("duc-thanh"), leaderId: characterId("van-hung"), stewardAutomationEnabled: false, governanceMode: "manual", activeStrategy: "survival", origin: "balanced", objective: "survive_century", doctrines: ["survival_first"], legacyScore: 0, rivalClan: { name: "Trần gia", pressure: 0, lastChallengeMonth: -120 }, eventDirector: { threatClock: 0, opportunityClock: 0, lastRequestMonth: -24 }, autonomousStrategySinceMonth: 0, decisionLog: [], analytics: { trackingSinceMonth: 0, annual: [] }, expertise: createFamilyExpertise(), vocationalTraditions: createVocationalTraditions(), lineage: { highestMartialRank: "ordinary" }, contributionTreasury: 0, projects: { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 }, activeSupplies: {}, research: { selectionSource: "autonomous", focusSinceMonth: 0, tracks: { agriculture: { xp: 0, totalXp: 0, level: 0 }, wellness: { xp: 0, totalXp: 0, level: 0 }, martial: { xp: 0, level: 0, totalXp: 0 } } }, assets: {}, branchEstates: 0, reputation: 15, prestige: 5, morality: 55, treasury: boostedStarter ? 30 : 30, food: annualFoodReserve * (boostedStarter ? 1 : 1), spiritFood: 0, medicine: 3, influence: 2, information: 0, economy: { market: { foodPrice: FOOD_MARKET_PRICE, volatility: 0, lastUpdatedMonth: 0 }, monthlyIncome: 0, monthlyExpenses: 0, outsideIncome: 0, bankrupt: false, bankruptcyCount: 0, lastSettlementMonth: 0 }, flags: {}, immortalPath: { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0, rng: createRandomState(`${seed}|immortal-path`) } };
+  state.families[FAMILY_ID] = { id: FAMILY_ID, name: "Phạm gia", founderId: characterId("duc-thanh"), leaderId: characterId("van-hung"), stewardAutomationEnabled: false, governanceMode: "manual", activeStrategy: "survival", origin: "balanced", objective: "survive_century", politicalStance: "compliant", doctrines: ["survival_first"], legacyScore: 0, rivalClan: { name: "Trần gia", pressure: 0, lastChallengeMonth: -120 }, eventDirector: { threatClock: 0, opportunityClock: 0, lastRequestMonth: -24 }, autonomousStrategySinceMonth: 0, decisionLog: [], analytics: { trackingSinceMonth: 0, annual: [] }, expertise: createFamilyExpertise(), vocationalTraditions: createVocationalTraditions(), lineage: { highestMartialRank: "ordinary" }, contributionTreasury: 0, projects: { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 }, activeSupplies: {}, research: { selectionSource: "autonomous", focusSinceMonth: 0, tracks: { agriculture: { xp: 0, totalXp: 0, level: 0 }, wellness: { xp: 0, totalXp: 0, level: 0 }, martial: { xp: 0, level: 0, totalXp: 0 } } }, assets: {}, branchEstates: 0, reputation: 15, prestige: 5, morality: 55, treasury: boostedStarter ? 30 : 30, food: annualFoodReserve * (boostedStarter ? 1 : 1), spiritFood: 0, medicine: 3, influence: 2, information: 0, economy: { market: { foodPrice: FOOD_MARKET_PRICE, volatility: 0, lastUpdatedMonth: 0 }, monthlyIncome: 0, monthlyExpenses: 0, outsideIncome: 0, bankrupt: false, bankruptcyCount: 0, lastSettlementMonth: 0 }, flags: {}, immortalPath: { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0, rng: createRandomState(`${seed}|immortal-path`) } };
   applyRunSetup(state, setup);
   history(state, "succession", "Phạm Văn Hưng trở thành tộc trưởng", "Phạm Văn Hưng, con trai của gia chủ Phạm Đức Thành, dẫn dắt Phạm gia trong những năm đầu lập nghiệp tại huyện Nam Sơn.", [characterId("van-hung")], 4);
   recordAnnualSnapshot(state);
@@ -1557,10 +1575,11 @@ function economyOf(state: GameState) {
 
 function updateMarket(state: GameState, events: DomainEvent[]): void {
   const economy = economyOf(state);
+  const polity = homePolity(state);
   const previous = economy.market.foodPrice;
   const seasonal = [1.05, 1.02, .98, .94, .92, .95, 1, 1.04, 1.08, 1.12, 1.1, 1.07][state.clock.month - 1] ?? 1;
   const shock = (next(state) - .5) * .12;
-  const target = FOOD_MARKET_PRICE * seasonal * (1 + shock);
+  const target = FOOD_MARKET_PRICE * seasonal * (1 + shock) * (polity.atWar ? 1.12 : 1) / Math.max(.7, polity.commerceModifier);
   economy.market.foodPrice = round2(Math.max(2.1, Math.min(6.5, previous * .65 + target * .35)));
   economy.market.volatility = round2(Math.abs(economy.market.foodPrice - previous) / Math.max(.01, previous));
   economy.market.lastUpdatedMonth = state.clock.totalMonths;
@@ -1572,7 +1591,12 @@ function settleEconomy(state: GameState, events: DomainEvent[], treasuryAtStart:
   const maintenance = round2(Object.values(family.projects).reduce((sum, level) => sum + level, 0) * .08 + family.branchEstates * .5);
   const paidMaintenance = Math.min(family.treasury, maintenance);
   family.treasury = round2(family.treasury - paidMaintenance);
-  const operatingChange = round2(family.treasury + paidMaintenance - treasuryAtStart);
+  const grossOperatingChange = round2(family.treasury + paidMaintenance - treasuryAtStart);
+  const polity = homePolity(state); const stance = family.politicalStance ?? "compliant";
+  const stanceTaxMultiplier = stance === "mercantile" ? .8 : stance === "martial" ? .9 : stance === "independent" ? 1.3 : 1;
+  const tax = round2(Math.min(family.treasury, Math.max(0, grossOperatingChange) * polity.taxRate * stanceTaxMultiplier));
+  if (tax > 0) { family.treasury = round2(family.treasury - tax); events.push(event(state, "POLITY_TAX_PAID", { polityId: polity.id, polityName: polity.name, tax, rate: polity.taxRate, stance })); }
+  const operatingChange = round2(grossOperatingChange - tax);
   economy.monthlyIncome = round2(Math.max(0, operatingChange));
   economy.monthlyExpenses = round2(Math.max(0, -operatingChange) + paidMaintenance);
   economy.lastSettlementMonth = state.clock.totalMonths;
@@ -1587,7 +1611,7 @@ function settleEconomy(state: GameState, events: DomainEvent[], treasuryAtStart:
     events.push(event(state, "FAMILY_BANKRUPTCY_RECOVERED", { treasury: family.treasury, foodMonths: foodMonths(state) }));
   }
   economy.outsideIncome = round2(economy.accruedOutsideIncome ?? 0);
-  events.push(event(state, "ECONOMY_MONTH_SETTLED", { income: economy.monthlyIncome, expenses: economy.monthlyExpenses, outsideIncome: economy.outsideIncome, treasury: family.treasury, bankrupt: economy.bankrupt }));
+  events.push(event(state, "ECONOMY_MONTH_SETTLED", { income: economy.monthlyIncome, expenses: economy.monthlyExpenses, outsideIncome: economy.outsideIncome, tax, treasury: family.treasury, bankrupt: economy.bankrupt }));
   economy.accruedOutsideIncome = 0;
 }
 
@@ -1775,9 +1799,6 @@ function processLegacyObjective(state: GameState, events: DomainEvent[]): void {
     family.flags[`objective_${legacy.objective}_completed`] = true;
     history(state, "major_event", `Hoàn thành ${LEGACY_OBJECTIVES[legacy.objective].name}`, `Phạm gia hoàn thành mục tiêu truyền thừa với ${legacy.score} điểm legacy.`, [], 5);
     events.push(event(state, "LEGACY_OBJECTIVE_COMPLETED", { objective: legacy.objective, score: legacy.score }));
-    if (legacy.objective !== "survive_century") {
-      state.gameOver = { reason: "legacy_victory", month: state.clock.totalMonths, objective: legacy.objective, score: legacy.score };
-    }
   }
 }
 
@@ -2371,6 +2392,36 @@ function recordWorldEncounter(state: GameState, events: DomainEvent[], faction: 
   events.push(event(state, type, { factionId: faction.id, factionName: faction.name, kind, outcome, characterIds }));
 }
 
+function processPolity(state: GameState, events: DomainEvent[]): void {
+  const polity = homePolity(state); const family = state.families[FAMILY_ID];
+  if (state.clock.totalMonths > 0 && state.clock.totalMonths - polity.lastTransitionMonth >= 72 && chanceWorld(state, .42)) {
+    const options = (Object.keys(POLITY_ERA_RULES) as PolityEra[]).filter(era => era !== polity.era);
+    const nextEra = options[Math.floor(nextWorld(state) * options.length)]!;
+    const oldEra = polity.era; Object.assign(polity, POLITY_ERA_RULES[nextEra], { era: nextEra, lastTransitionMonth: state.clock.totalMonths });
+    if (nextEra === "succession" || nextEra === "restoration") polity.rulerName = nextEra === "succession" ? "Tân quân chưa định" : "Lương Tuyên Đế";
+    for (const region of state.world.regions.filter(region => region.polityId === polity.id)) {
+      region.danger = Math.max(1, Math.min(5, region.danger + (polity.atWar ? 1 : -1)));
+      region.prosperity = Math.max(1, Math.min(5, region.prosperity + (nextEra === "prosperity" || nextEra === "restoration" ? 1 : nextEra === "fragmentation" ? -1 : 0)));
+    }
+    const description = `${polity.name} chuyển từ ${POLITY_ERA_NAMES[oldEra]} sang ${POLITY_ERA_NAMES[nextEra]}. ${polity.rulerName} nắm triều cục; luật thuế, thương lộ và an ninh địa phương đổi theo.`;
+    history(state, "major_event", `${polity.name}: ${POLITY_ERA_NAMES[nextEra]}`, description, [], 5);
+    events.push(event(state, "POLITY_ERA_CHANGED", { polityId: polity.id, oldEra, era: nextEra, stability: polity.stability, atWar: polity.atWar }));
+    if (state.events.pendingEvents.length < 3) {
+      const choices: EventChoice[] = polity.atWar
+        ? [{ id: "support", label: "Đóng góp quân nhu", description: "Nộp tiền, đổi lấy danh tiếng và quan hệ triều đình.", effects: [{ type: "CHANGE_RESOURCE", resource: "treasury", amount: -20 }, { type: "CHANGE_REPUTATION", amount: 3 }] }, { id: "avoid", label: "Tránh can dự", description: "Giữ vốn nhưng bị xem là kém nhiệt thành.", effects: [{ type: "CHANGE_REPUTATION", amount: -2 }] }]
+        : [{ id: "comply", label: "Tuân theo tân lệnh", description: "Ổn định quan hệ với quan phủ.", effects: [{ type: "CHANGE_REPUTATION", amount: 2 }] }, { id: "exploit", label: "Tìm khoảng trống thị trường", description: "Đổi danh tiếng lấy thông tin và cơ hội thương mại.", effects: [{ type: "CHANGE_REPUTATION", amount: -1 }, { type: "CHANGE_RESOURCE", resource: "information", amount: 2 }] }];
+      queuePendingEvent(state, "polity_decree", `${polity.name} ban tân lệnh`, description, choices, { polityId: polity.id, era: nextEra });
+      events.push(event(state, "PENDING_EVENT_QUEUED", { definitionId: "polity_decree", polityId: polity.id }));
+    }
+  }
+  if (state.clock.totalMonths % 12 === 0) {
+    const stance = family.politicalStance ?? "compliant";
+    if (stance === "mercantile" && polity.commerceModifier > 1) family.information = round2(family.information + 1);
+    if (stance === "martial" && polity.martialPolicy === "encourage") family.prestige = round2(family.prestige + 1);
+    if (stance === "independent" && polity.stability < 45) family.influence = round2(family.influence + 1);
+  }
+}
+
 function processWorld(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   const living = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member");
@@ -2617,7 +2668,7 @@ function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
   processMarriages(state, events); processPregnancies(state, events); processHealth(state, events); processDeaths(state, events); reconcilePerspective(state, events); processSuccession(state, events); processMartialBloodlineUpbringing(state); processComingOfAge(state, events); processLeadershipBenefits(state, events); processServantCitizenship(state, events); processServantWages(state, events);
   if (needsAutonomyReplan(state, events, monthEventStart)) { syncStewards(state, events); reviewAutonomousStrategy(state, events, true); processStewardAssignments(state, events); processFullAutonomyDecisions(state, events); }
   investMartialTreasury(state, events); processSpecialistProfessions(state, events); processResearch(state, events);
-  updateMarket(state, events); processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processActivities(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
+  processPolity(state, events); updateMarket(state, events); processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processActivities(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
   processImmortalRumors(state, events); processAutonomousImmortalPath(state, events); processCultivationMonth(state, events); processWorld(state, events);
   processGeneralEvents(state, events); processCharacterRequests(state, events); processLegacyObjective(state, events); settleEconomy(state, events, treasuryAtStart);
   if (state.clock.totalMonths % 12 === 0) recordAnnualSnapshot(state);
@@ -2854,6 +2905,7 @@ export function execute(state: GameState, command: GameCommand): CommandResult {
   if (command.type === "SET_GOVERNANCE_MODE") return setGovernanceMode(state, command.mode);
   if (command.type === "SET_FAMILY_STRATEGY") return setFamilyStrategy(state, command.strategy);
   if (command.type === "SET_LEGACY_OBJECTIVE") return setLegacyObjective(state, command.objective);
+  if (command.type === "SET_POLITICAL_STANCE") return setPoliticalStance(state, command.stance);
   if (command.type === "ADOPT_DOCTRINE") return adoptDoctrine(state, command.doctrine);
   if (command.type === "DROP_DOCTRINE") return dropDoctrine(state, command.doctrine);
   if (command.type === "RESPOND_CHARACTER_REQUEST") return respondCharacterRequest(state, command.characterId, command.support);
@@ -3547,6 +3599,11 @@ function setLegacyObjective(input: GameState, objective: LegacyObjectiveId): Com
   family.objective = objective; family.flags[`objective_${objective}_completed`] = false;
   return succeed(state, [event(state, "LEGACY_OBJECTIVE_SET", { objective })]);
 }
+function setPoliticalStance(input: GameState, stance: PoliticalStance): CommandResult {
+  const state = clone(input); const family = state.families[FAMILY_ID];
+  family.politicalStance = stance;
+  return succeed(state, [event(state, "POLITICAL_STANCE_SET", { stance, polityId: homePolity(state).id })]);
+}
 function adoptDoctrine(input: GameState, doctrine: DoctrineId): CommandResult {
   const state = clone(input); const family = state.families[FAMILY_ID]; family.doctrines ??= [];
   if (!family.doctrines.includes(doctrine)) family.doctrines = [...family.doctrines, doctrine].slice(0, 2);
@@ -3723,11 +3780,11 @@ export function assertInvariants(state: GameState): void {
   if (!state.gameOver && family && state.characters[family.leaderId]?.status !== "alive") throw new Error("A living family must have a living leader.");
 }
 
-export function serializeSave(state: GameState): string { return JSON.stringify({ schemaVersion: 15, gameVersion: "0.15.0", state } satisfies SaveGame, null, 2); }
+export function serializeSave(state: GameState): string { return JSON.stringify({ schemaVersion: 16, gameVersion: "0.16.0", state } satisfies SaveGame, null, 2); }
 export function loadSave(json: string): GameState {
   const save: unknown = JSON.parse(json);
   const schemaVersion = save && typeof save === "object" ? (save as Partial<SaveGame>).schemaVersion : undefined;
-  if (!save || typeof save !== "object" || !Number.isInteger(schemaVersion) || Number(schemaVersion) < 1 || Number(schemaVersion) > 15 || !(save as Partial<SaveGame>).state) throw new Error("Invalid save: expected schema version 1 through 15.");
+  if (!save || typeof save !== "object" || !Number.isInteger(schemaVersion) || Number(schemaVersion) < 1 || Number(schemaVersion) > 16 || !(save as Partial<SaveGame>).state) throw new Error("Invalid save: expected schema version 1 through 16.");
   const state = (save as SaveGame).state;
   state.marriages ??= [];
   state.immortalIntels ??= {} as Record<IntelId, ImmortalIntelState>;
@@ -3741,9 +3798,12 @@ export function loadSave(json: string): GameState {
   for (const module of ["health", "economy", "activity", "event", "legacy"] as const) if (!state.meta.enabledModules.includes(module)) state.meta.enabledModules.push(module);
   if (!state.meta.enabledModules.includes("world")) state.meta.enabledModules.push("world");
   if (!state.meta.enabledModules.includes("perspective")) state.meta.enabledModules.push("perspective");
+  if (!state.meta.enabledModules.includes("polity")) state.meta.enabledModules.push("polity");
   state.world ??= createWorld(state.meta.seed);
   state.world.regions ??= createWorld(state.meta.seed).regions;
   state.world.factions ??= createWorld(state.meta.seed).factions;
+  state.world.polities ??= createWorld(state.meta.seed).polities;
+  for (const region of state.world.regions) region.polityId ??= "great-liang";
   state.world.encounters ??= [];
   state.world.rng ??= createRandomState(`${state.meta.seed}|world`);
   state.perspective ??= createPerspective(state.meta.seed);
@@ -3774,6 +3834,7 @@ export function loadSave(json: string): GameState {
     family.activeStrategy ??= "survival";
     family.origin ??= "balanced";
     family.objective ??= "survive_century";
+    family.politicalStance ??= "compliant";
     family.doctrines ??= ["survival_first"];
     family.legacyScore ??= 0;
     family.rivalClan ??= { name: "Trần gia", pressure: 0, lastChallengeMonth: -120, relation: 0, victories: 0, concessions: 0, grudges: 0 };
@@ -3795,7 +3856,8 @@ export function loadSave(json: string): GameState {
     family.activeSupplies ??= {};
     family.stewardAutomationEnabled = family.governanceMode !== "manual";
   }
-  state.meta.schemaVersion = 15; state.meta.gameVersion = "0.15.0";
+  if ((state.gameOver as { reason?: string } | undefined)?.reason === "legacy_victory") delete state.gameOver;
+  state.meta.schemaVersion = 16; state.meta.gameVersion = "0.16.0";
   if (!state.meta.enabledModules.includes("immortal-path")) state.meta.enabledModules.push("immortal-path");
   for (const person of Object.values(state.characters)) {
     person.educationGrantPoints ??= age(person, state.clock.totalMonths) < 16 ? Math.min(120, person.contributionPoints) : 0;

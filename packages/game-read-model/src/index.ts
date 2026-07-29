@@ -484,11 +484,17 @@ export function selectAnalyticsSeries(state: GameState): {
 
 export function selectWorldMap(state: GameState) {
   const world = state.world;
+  const polities = Object.values(world.polities ?? {});
+  const homeRegion = world.regions.find(region => region.id === "nam-son") ?? world.regions[0];
+  const homePolity = homeRegion?.polityId ? world.polities?.[homeRegion.polityId] : polities[0];
   const discovered = Object.values(world.factions).filter(faction => faction.discovered);
   const martial = discovered.filter(faction => faction.kind === "martial_clan");
   const immortal = discovered.filter(faction => faction.kind === "immortal_clan");
   return {
     regions: world.regions,
+    polities,
+    homePolity,
+    politicalStance: state.families[state.playerFamilyId].politicalStance ?? "compliant",
     factions: discovered.sort((a, b) => a.kind.localeCompare(b.kind) || b.power - a.power),
     hiddenCount: Object.values(world.factions).filter(faction => !faction.discovered).length,
     martialCount: martial.length,

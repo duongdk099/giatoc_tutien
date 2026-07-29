@@ -1,4 +1,6 @@
 import type { CharacterId, CharacterState, GameState } from "../../../packages/domain-common/src/index.js";
+import type { Locale } from "../../../packages/i18n/src/index.js";
+import { t } from "../../../packages/i18n/src/index.js";
 
 const RANK_NAMES: Record<string, string> = {
   ordinary: "Người thường", body_tempering: "Luyện Thân", bone_strengthening: "Cường Cốt", strongman: "Tráng Sĩ", hero: "Hào Kiệt",
@@ -59,14 +61,14 @@ function sortedByBirth(people: CharacterState[]): CharacterState[] {
   return people.sort((a, b) => a.identity.birthMonth - b.identity.birthMonth || String(a.id).localeCompare(String(b.id)));
 }
 
-export function renderFamilyTree(state: GameState, options: FamilyTreeOptions = {}): string[] {
+export function renderFamilyTree(state: GameState, locale: Locale, options: FamilyTreeOptions = {}): string[] {
   const clan = Object.values(state.characters).filter(person => person.householdRole === "clan_member");
   const relevant = (person: CharacterState) => !options.livingOnly || hasLivingLine(state, person) || historicalPartners(state, person).some(partner => partner.status === "alive");
   const visible = clan.filter(relevant); const visibleIds = new Set(visible.map(person => person.id));
   const roots = sortedByBirth(visible.filter(person => !person.parents.some(id => visibleIds.has(id))));
   const founderId = state.families[state.playerFamilyId].founderId;
   roots.sort((a, b) => Number(b.id === founderId) - Number(a.id === founderId) || a.identity.generation - b.identity.generation || a.identity.birthMonth - b.identity.birthMonth);
-  const visited = new Set<CharacterId>(); const lines: string[] = ["Gia phả Phạm gia", ""];
+  const visited = new Set<CharacterId>(); const lines: string[] = [t(locale, "genealogy.treeTitle"), ""];
 
   const markHiddenBranch = (person: CharacterState): void => {
     if (visited.has(person.id)) return;
@@ -89,7 +91,7 @@ export function renderFamilyTree(state: GameState, options: FamilyTreeOptions = 
     const childIds = new Set<CharacterId>([...person.children, ...partners.flatMap(partner => partner.children)]);
     const children = sortedByBirth([...childIds].map(id => familyMember(state, id)).filter((child): child is CharacterState => Boolean(child && relevant(child) && !visited.has(child.id))));
     if (options.maxDepth !== undefined && depth >= options.maxDepth && children.length) {
-      lines.push(`${prefix}   └─ … ${children.length} nhánh hậu duệ (dùng members tree để xem hết)`);
+      lines.push(`${prefix}   └─ … ${t(locale, "genealogy.hiddenDescendants", { count: children.length })}`);
       for (const child of children) markHiddenBranch(child);
       return;
     }
@@ -102,10 +104,10 @@ export function renderFamilyTree(state: GameState, options: FamilyTreeOptions = 
   let branch = 0;
   for (const root of [...roots, ...sortedByBirth(visible.filter(person => !roots.includes(person)))]) {
     if (visited.has(root.id)) continue;
-    branch += 1; lines.push(branch === 1 ? "Chi trưởng" : `Chi thứ ${branch}`);
+    branch += 1; lines.push(branch === 1 ? t(locale, "genealogy.mainBranch") : t(locale, "genealogy.otherBranch", { branch }));
     renderPerson(root, "", "", 1); lines.push("");
   }
-  if (branch === 0) lines.push("— Chưa có tộc nhân —", "");
-  lines.push("● còn sống   † đã mất   ↗ đã rời gia tộc");
+  if (branch === 0) lines.push(t(locale, "genealogy.noMembers"), "");
+  lines.push(t(locale, "genealogy.legend"));
   return lines;
 }

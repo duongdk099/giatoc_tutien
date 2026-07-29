@@ -47,7 +47,7 @@ export class GameClient {
       this.pending.delete(data.id);
     };
     this.worker.onerror = (event) => {
-      const errors = [{ code: "WORKER_CRASH", message: event.message || "Simulation worker stopped unexpectedly." }];
+      const errors = [{ code: "WORKER_CRASH", message: event.message || "Tiến trình mô phỏng đã dừng đột ngột." }];
       for (const pending of this.pending.values()) pending.reject(errors);
       this.pending.clear();
     };

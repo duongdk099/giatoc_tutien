@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import { AppShell } from "./layout/AppShell.js";
 import { GameSessionProvider } from "./session/GameSession.js";
+import { LocaleProvider, useLocale } from "./i18n.js";
 
 const OverviewScreen = lazy(() => import("./screens/Overview.js"));
 const MembersScreen = lazy(() => import("./screens/Members.js"));
@@ -18,9 +19,16 @@ const SettingsScreen = lazy(() => import("./screens/Settings.js"));
 const LegacyScreen = lazy(() => import("./screens/Legacy.js"));
 
 export function App() {
-  return <GameSessionProvider>
+  return <LocaleProvider><GameSessionProvider>
+    <AppRoutes />
+  </GameSessionProvider></LocaleProvider>;
+}
+
+function AppRoutes() {
+  const { t } = useLocale();
+  return <>
     <BrowserRouter>
-      <Suspense fallback={<div className="boot"><span className="brand__mark">P</span><h1>Đang mở màn hình…</h1></div>}>
+      <Suspense fallback={<div className="boot"><span className="brand__mark">P</span><h1>{t("app.loadingScreen")}</h1></div>}>
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/overview" replace />} />
@@ -44,5 +52,5 @@ export function App() {
         </Routes>
       </Suspense>
     </BrowserRouter>
-  </GameSessionProvider>;
+  </>;
 }

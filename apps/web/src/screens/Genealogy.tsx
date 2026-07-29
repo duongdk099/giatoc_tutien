@@ -5,11 +5,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { nameOf, selectGenealogyModel, type GenealogyUnit } from "../../../../packages/game-read-model/src/index.js";
 import { Button, Card, Empty, ScreenHeader } from "../components/ui.js";
 import { useGameSession } from "../session/GameSession.js";
+import { useLocale } from "../i18n.js";
 
 interface TreeDatum { unit?: GenealogyUnit; children?: TreeDatum[] }
 
 export default function GenealogyScreen() {
   const { state } = useGameSession();
+  const { locale, t } = useLocale();
   const [params, setParams] = useSearchParams();
   const [livingOnly, setLivingOnly] = useState(false);
   const [query, setQuery] = useState("");
@@ -41,23 +43,23 @@ export default function GenealogyScreen() {
   const links = layout.links().filter(link => link.target.data.unit);
   const focus = params.get("focus");
   const findPerson = () => {
-    const person = Object.values(model.people).find(item => nameOf(item).toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+    const person = Object.values(model.people).find(item => nameOf(item).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
     if (person) setParams({ focus: String(person.id) });
   };
   return <div className="screen">
-    <ScreenHeader eyebrow="Quan hệ nhiều thế hệ" title="Gia phả" description={`${model.units.length} gia thất · ${Object.keys(model.people).length} tộc nhân`} />
+    <ScreenHeader eyebrow={t("genealogy.eyebrow")} title={t("genealogy.title")} description={t("genealogy.description", { households: model.units.length, people: Object.keys(model.people).length })} />
     <div className="genealogy-toolbar">
-      <label className="search-field"><Search /><input value={query} placeholder="Tìm người…" onChange={event => setQuery(event.target.value)} onKeyDown={event => event.key === "Enter" && findPerson()} /></label>
-      <Button variant="secondary" onClick={findPerson}>Tìm</Button>
-      <label className="check"><input type="checkbox" checked={livingOnly} onChange={event => setLivingOnly(event.target.checked)} /> Chỉ nhánh còn sống</label>
-      <div className="zoom-controls"><Button variant="ghost" aria-label="Thu nhỏ" onClick={() => setScale(value => Math.max(.45, value - .15))}><Minus /></Button><Button variant="ghost" aria-label="Vừa màn hình" onClick={() => { setScale(.8); setOffset({ x: 60, y: 60 }); }}><LocateFixed /></Button><Button variant="ghost" aria-label="Phóng to" onClick={() => setScale(value => Math.min(2, value + .15))}><Plus /></Button></div>
+      <label className="search-field"><Search /><input value={query} placeholder={t("genealogy.search")} onChange={event => setQuery(event.target.value)} onKeyDown={event => event.key === "Enter" && findPerson()} /></label>
+      <Button variant="secondary" onClick={findPerson}>{t("genealogy.find")}</Button>
+      <label className="check"><input type="checkbox" checked={livingOnly} onChange={event => setLivingOnly(event.target.checked)} /> {t("genealogy.livingOnly")}</label>
+      <div className="zoom-controls"><Button variant="ghost" aria-label={t("genealogy.zoomOut")} onClick={() => setScale(value => Math.max(.45, value - .15))}><Minus /></Button><Button variant="ghost" aria-label={t("genealogy.fit")} onClick={() => { setScale(.8); setOffset({ x: 60, y: 60 }); }}><LocateFixed /></Button><Button variant="ghost" aria-label={t("genealogy.zoomIn")} onClick={() => setScale(value => Math.min(2, value + .15))}><Plus /></Button></div>
     </div>
     <Card tone="genealogy-card">
-      {!nodes.length ? <Empty title="Không có nhánh phù hợp">Bỏ bộ lọc người sống để xem toàn bộ gia phả.</Empty> : <div className="genealogy-canvas"
+      {!nodes.length ? <Empty title={t("genealogy.emptyTitle")}>{t("genealogy.emptyDescription")}</Empty> : <div className="genealogy-canvas"
         onPointerDown={event => { drag.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y }; event.currentTarget.setPointerCapture(event.pointerId); }}
         onPointerMove={event => { if (drag.current) setOffset({ x: drag.current.ox + event.clientX - drag.current.x, y: drag.current.oy + event.clientY - drag.current.y }); }}
         onPointerUp={() => { drag.current = undefined; }}>
-        <svg viewBox="0 0 1400 760" role="img" aria-label="Sơ đồ gia phả Phạm gia">
+        <svg viewBox="0 0 1400 760" role="img" aria-label={t("genealogy.diagram")}>
           <g transform={`translate(${offset.x} ${offset.y}) scale(${scale})`}>
             {links.map((link, index) => <path className="genealogy-link" key={index} d={`M${link.source.x},${link.source.y + 48} C${link.source.x},${link.source.y + 95} ${link.target.x},${link.target.y - 95} ${link.target.x},${link.target.y - 48}`} />)}
             {nodes.map(node => {
@@ -65,7 +67,7 @@ export default function GenealogyScreen() {
               const active = focus && unit.personIds.includes(focus as never);
               return <g className={`genealogy-node ${active ? "active" : ""}`} transform={`translate(${node.x - 82} ${node.y - 44})`} key={unit.id} onClick={() => setParams({ focus: String(unit.personIds[0]) })}>
                 <rect width="164" height={Math.max(88, 34 + people.length * 26)} rx="10" />
-                <text x="14" y="22">Đời {unit.generation} · {unit.living ? "Còn truyền mạch" : "Lịch sử"}</text>
+                <text x="14" y="22">{t("genealogy.generation", { generation: unit.generation })} · {unit.living ? t("genealogy.livingLine") : t("genealogy.historical")}</text>
                 {people.map((person, index) => <LinkSvg key={person.id} x={14} y={48 + index * 26} href={`/clan/members/${person.id}`} label={`${person.status === "alive" ? "●" : "†"} ${nameOf(person)}`} />)}
               </g>;
             })}
@@ -74,8 +76,8 @@ export default function GenealogyScreen() {
       </div>}
     </Card>
     <details className="accessible-tree">
-      <summary>Danh sách gia phả dùng cho bàn phím và trình đọc màn hình</summary>
-      {model.units.sort((a, b) => a.generation - b.generation).map(unit => <section key={unit.id}><h3>Gia thất đời {unit.generation}</h3>{unit.personIds.map(id => <Link to={`/clan/members/${id}`} key={id}><UserRound />{nameOf(model.people[id])}</Link>)}</section>)}
+      <summary>{t("genealogy.accessibleTree")}</summary>
+      {model.units.sort((a, b) => a.generation - b.generation).map(unit => <section key={unit.id}><h3>{t("genealogy.householdGeneration", { generation: unit.generation })}</h3>{unit.personIds.map(id => <Link to={`/clan/members/${id}`} key={id}><UserRound />{nameOf(model.people[id])}</Link>)}</section>)}
     </details>
   </div>;
 }

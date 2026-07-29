@@ -1,7 +1,7 @@
 # Phạm Gia Ký — Project Status & Technical Reference
 
-> Cập nhật: 27/07/2026
-> Trạng thái: **v0.13.0 / UI v2 responsive + annual analytics**
+> Cập nhật: 29/07/2026
+> Trạng thái: **v0.15.0 / replayability + run identity + event director**
 > Mục đích tài liệu: nguồn tham chiếu chung cho người làm game và Codex. Tài liệu này phân biệt rõ giữa **đã code**, **được thiết kế trong `plan.md`**, và **chưa làm**.
 
 ---
@@ -36,8 +36,8 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Thời gian chạy theo tháng và ngày; kinh tế xử lý theo chu kỳ tháng, võ học theo ngày.
 - Tính tuổi theo tháng.
 - Hôn nhân ngẫu nhiên cho người trưởng thành chưa có phối ngẫu.
-- Sinh con ngẫu nhiên cho cặp vợ chồng.
-- Chết do tuổi già / xác suất tử vong.
+- Thụ thai ngẫu nhiên tạo `PregnancyState`; thai kỳ kéo dài chín tháng thật trước khi sinh, có dự sinh, chăm sóc thai và rủi ro hậu sản.
+- Chết do tuổi già hoặc gánh nặng thương bệnh; event/history ghi nguyên nhân.
 - Kế vị khi tộc trưởng qua đời.
 - Điều kiện gia tộc tuyệt tự khi không còn người trưởng thành đủ điều kiện lãnh đạo.
 - Quan hệ spouse và parent/child được duy trì hai chiều.
@@ -46,6 +46,11 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Invariant validation cho quan hệ gia tộc.
 - CLI batch nhận `--seed` và `--years`.
 - CLI interactive qua `--interactive`, gồm quản lý nghề, quản gia, người hầu, cống hiến, dạy học, trade, save/load, võ học, thực hành, bế quan, tìm bí kíp và advance theo ngày/tháng.
+- Run setup có `origin`, `objective` và `doctrine`; CLI `origin` và Web màn Truyền thừa cùng giải thích mục tiêu, score/progress, doctrine, rival và nhịp event; `status` theo dõi legacy score.
+- Nhân vật có `personality`, `ambition`, `stress` và `personalRequest`; event director sinh tâm nguyện có hạn theo doctrine. Một tâm nguyện được ủng hộ có thể mở bước tiếp theo, còn bị bác nhiều lần để lại resentment.
+- Web UI đã có parity command với CLI: tạo run với origin/objective/doctrine, đổi objective/doctrine trong run, phản hồi tâm nguyện, xem rival memory, thực hành võ theo ngày, bắt đầu/dừng dạy học, quyết đơn nhập tộc người hầu và gán hàng loạt nông vụ/thương vụ. Các command economy/activity/event, health, martial, immortal, perspective và persistence đã có control Web từ trước.
+- Rival clan có memory persist (pressure, relation, thắng, nhún nhường, oán). Quyết định trả/khất nợ, tỷ võ/giảng hòa/nhẫn nhịn và cứu/giữ thuốc qua dịch đều cập nhật state lâu dài thay vì chỉ cộng trừ tài nguyên tức thời.
+- Doctrine đã có hiệu ứng CLI-first: Sinh tồn giảm nhịp nguy cơ và hậu quả từ chối; Trọng thương tăng cơ hội và lợi thương đạo; Sĩ tộc/Võ vi tôn/Nhân y định hướng tâm nguyện, phần thưởng và biến cố tương ứng.
 - Unit test: determinism, save/load round-trip, command invalid.
 - Typecheck TypeScript.
 - Kho dùng một tài nguyên macro `food`; một đơn vị là khẩu phần hoàn chỉnh cho một phàm nhân trong một tháng. Nhu cầu cá nhân tăng gấp đôi qua mỗi cảnh giới (`1, 2, 4, 8...`), và toàn bộ dự trữ, cứu trợ, trade, phân công farmer, quỹ an toàn cùng tuyển người hầu đều dùng tổng khẩu phần quy đổi. `spiritFood` là kho riêng của tiên đạo, có nguồn từ tiếp xúc tiên nhân, linh điền và phụng sự tông môn, đồng thời bị tu sĩ tiêu hao theo cảnh giới/nhiệm vụ.
@@ -97,10 +102,10 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Terminal UX phase 1 hoàn thành: dashboard có cảnh báo, `tasks`, màn `economy`/`work`/`contribution`/`martial-arts`, alias lệnh ngắn và báo cáo advance được gộp theo farm/trade thay vì spam từng nhân vật.
 - Phase F: Võ hội 180 ngày tự tham dự mỗi 5 năm khi có Hào Kiệt và tiền dư, tạo danh vọng/địch luyện cho tối đa 3 võ giả. Chi tộc tự lập theo dân số lớn và ngân quỹ; mỗi chi tộc tốn 12% dư + công đức, vĩnh viễn thêm 30 housing và 8% farm (tối đa 5).
 - Phase G: Hành tẩu giang hồ 90 ngày là hoạt động vui và an toàn: Trừ phỉ/Hộ tống/Tranh bá tự chọn theo morality/đường lối, đổi tiền và võ lực lấy tiền, danh vọng và địch luyện. Đại yến tế tổ mỗi 5 năm chi 5% tiền dư, tăng prestige/reputation và phúc khí hôn phối/hậu bối 24 tháng.
-- Save schema hiện là v13/game v0.13.0; save v1–v12 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự, baseline annual analytics, world map và player perspective deterministic từ seed tại thời điểm migrate.
+- Save schema hiện là v15/game v0.15.0; save v1–v14 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự, baseline annual analytics, world/perspective cùng health/economy/activity/event runtime tại thời điểm migrate.
 - Quản gia Full Governance: đội Võ bị có nhiệm vụ `cultivator` riêng, không bị giả làm farmer/trader; trader bị giới hạn quota sau food, học viện, y tế và nghề chuyên môn. Đầu tư Academy/Clinic, hạ tầng kinh tế và võ đạo đều theo trần quy mô hiện tại, thay vì cố hoàn thiện công trình khi gia tộc còn nhỏ.
 - Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, bản đồ Thiên hạ Three.js/2D, tiểu cảnh Nhân sinh Three.js, công trình/nghiên cứu, timeline/báo cáo/analytics. Three.js đã thành lớp living game presentation cho Tổng quan/Võ đạo/Tiên đạo/Thiên hạ/Nhân sinh: humanoid rig và animation graph dùng chung, lịch trình nghề nghiệp ở đại bản doanh, animation/VFX phản ứng DomainEvent qua Visual Event Queue, lôi đài đối luyện, phù đảo tu hành, thương lộ có đội di chuyển, object picking có camera focus/action tray nối thẳng vào GameCommand, HUD, orbit/zoom/reset/toàn màn hình, sương, linh khí, ánh sáng động, reduced-motion và fallback khi WebGL không có. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
-- UI hiển thị payoff hiện tại của từng tu sĩ theo cảnh giới và duty, gồm sức mạnh bảo hộ, thọ nguyên cộng thêm, nhu cầu linh thực, suất dạy và thu nhập. Tiên đạo có lộ trình năm bước, nút tiếp xúc cơ hội đã xác thực, hai lựa chọn khai linh với chi phí/lý do khóa riêng và thông tin phá cảnh chính xác. Màn Tiên đạo nay tách rõ Phàm giới (lương, dân số, cơ nghiệp) và Tiên vực (linh thực, Favor, hiển lộ), kèm ba nghi thức có quote, payoff, trade-off, chủ lễ và cooldown: che thiên cơ, linh vũ cứu mùa, đạo đàn cộng minh. Full Autonomy cũng tự chọn nghi thức theo dự trữ và tình trạng kho lương; event/history/3D VFX ghi lại kết quả. Công trình hiển thị quỹ an toàn, vốn dư, lượt xây, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do Toàn quyền bỏ qua. Autosave trình duyệt dùng save schema v13; người chơi có thể import/export JSON, migrate save v12 và tạo run mới bằng seed.
+- UI hiển thị payoff hiện tại của từng tu sĩ theo cảnh giới và duty, gồm sức mạnh bảo hộ, thọ nguyên cộng thêm, nhu cầu linh thực, suất dạy và thu nhập. Tiên đạo có lộ trình năm bước, nút tiếp xúc cơ hội đã xác thực, hai lựa chọn khai linh với chi phí/lý do khóa riêng và thông tin phá cảnh chính xác. Màn Tiên đạo nay tách rõ Phàm giới (lương, dân số, cơ nghiệp) và Tiên vực (linh thực, Favor, hiển lộ), kèm ba nghi thức có quote, payoff, trade-off, chủ lễ và cooldown: che thiên cơ, linh vũ cứu mùa, đạo đàn cộng minh. Full Autonomy cũng tự chọn nghi thức theo dự trữ và tình trạng kho lương; event/history/3D VFX ghi lại kết quả. Công trình hiển thị quỹ an toàn, vốn dư, lượt xây, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do Toàn quyền bỏ qua. Autosave trình duyệt dùng save schema v15; người chơi có thể import/export JSON, migrate save v1–v14 và tạo run mới bằng seed.
 - Kiểm tra integration: test suite bao phủ scene builder đại bản doanh/võ trường/tiên cảnh/world/life không cần renderer, living-rig/event-VFX stress theo từng thập kỷ tới năm 151, WebGL fallback/2D switch, read-model/UI Nhân sinh và UI Tiên-phàm nghi thức, enter/leave/cancel perspective, personal event blocking/choice, du hành, tĩnh tu, bảo vệ người điều khiển khỏi Toàn quyền, migration save cũ, world map, độ hiếm tiên gia, encounter võ/tiên dài hạn, điều tra/xác thực intel, từng loại cơ duyên, trần linh căn, kinh tế Võ sư/tiên vụ, ba nghi thức với cooldown/cost/payoff, Full Autonomy tự cử hành nghi thức, determinism và hồi quy nén event.
 - Full governance có chế độ phục hồi nhân khẩu sau năm đầu nếu còn dưới 15 người: chuyển Sinh tồn, tích/mua kho 18 tháng, tăng nhẹ hôn phối và sinh sản, ngừng chi võ bị/nghiên cứu; test hồi quy bảo đảm không bán kho về ngưỡng cũ hoặc đốt tiền trong lúc khẩn cấp.
 - Bộ số liệu soak cũ trước cân bằng Full Governance không còn là mốc hiện hành: Toàn quyền nay chủ đích giữ dân số nhỏ và bền vững (mốc 20 → tối đa 45), nên không dùng các run dân số hàng trăm để đánh giá bản build này.
@@ -110,16 +115,21 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Nén event dài hạn không còn dùng `splice(...compacted)`, tránh giới hạn số đối số của V8 làm crash `Maximum call stack size exceeded` ở gia tộc hàng trăm người. Ca hồi quy 400 Võ sư tạo 278.113 event trong một lệnh advance hoàn tất không RangeError. CLI Housing đã cộng đúng `+30` sức chứa mỗi chi tộc; kết hôn trong cùng tháng dừng ngay khi chạm trần.
 - Full governance tái phân công/quyết sách khi cần hoặc khi có biến cố; hiệu ứng dẫn võ và gia tộc được cache theo tháng, còn event farm/lương/học lặp được nén trước report. Cache được xóa ở đầu và cuối từng tháng, nên ranh giới command không còn làm advance dài và advance chia lô khác kết quả.
 - `CommandResult.reports` trả tổng kết gia tộc và từng nhân vật theo delta/milestone/hoạt động/phúc lợi. CLI in report này sau `advance`; `reports`/`r` xem lại báo cáo gần nhất thay vì lặp event thô.
+- Health runtime đã chạy theo tháng: bệnh, tai nạn/lao thương, severity, thời gian hồi phục, giảm hiệu suất, điều trị bằng kho thuốc với Dược sư/Dược phòng, event khỏi bệnh và biến chứng hậu sản. `supply medicine` bổ sung năm đơn vị thuốc thực cùng buff tháng.
+- Kinh tế v0.14 có giá food theo mùa và cú sốc thị trường có biên, spread mua/bán, sổ thu–chi tháng, maintenance công trình/chi tộc, thu nhập ngoài trade và trạng thái phá sản/phục hồi làm giảm reputation/influence.
+- Activity framework chung đã có ba resolver đầu: `escort_caravan`, `investigate`, `hire_outsider`; mỗi instance lưu người tham gia, đầu tư, tiến độ, hạn hoàn thành, trạng thái và context. Người bận không tiếp tục farm/trade; escort có thu nhập, reputation, intel và injury risk; outsider có specialty/reliability. Command hỗ trợ start, phân công lại và hủy có hoàn phí theo tiến độ.
+- Event runtime chung đã có effect engine typed, occurrence/cooldown, pending queue và `RESOLVE_EVENT`. Hai content đầu (`food_relief`, `travelling_healer`) chạy ngoài tuyến tiên duyên; tuyến tiên duyên tiếp tục giữ command/resolver typed riêng. CLI có `activities/events`, `activity`, `assign-activity`, `cancel-activity`, `choose-event`; Web Economy có market/sell-food, activity planner đủ input, chọn 1-3 người, preview cost/risk, reassign/cancel activity đang chạy và nút chọn event.
+- Save schema v15/game v0.15.0 migrate v1–v14, tự dựng economy/activity/event runtime và giữ tương thích state cũ. Character sheet hiển thị thai kỳ, thương bệnh và activity hiện tại; Action Center cảnh báo pending event/phá sản.
 
 ### Chưa hoàn thành
 
-Các nội dung sau **có trong plan nhưng chưa được code**:
+Các nội dung sau **có trong plan hoặc là ý tưởng mở rộng, nhưng chưa được code**:
 
-- Thai kỳ theo nhiều tháng; hiện sinh con là một roll trực tiếp hàng tháng.
-- Bệnh tật, thương tích, hồi phục, thuốc men.
-- Kinh tế mở rộng: giá thị trường, chi phí, thu nhập ngoài trade, phá sản.
-- Activities mở rộng: escort, investigation, hire outsider, hủy/phân công UI và rủi ro.
-- Event system tổng quát, effect engine và pending event queue dùng chung cho content ngoài tiên duyên; tuyến tiên duyên hiện dùng command/resolver typed riêng.
+- Thai kỳ nâng cao: song thai, sảy thai/khó sinh có lựa chọn, dưỡng thai chủ động, di truyền bệnh và chính sách dân số theo từng gia thất.
+- Health nâng cao: dịch bệnh lan theo household/location, bệnh mạn tính và tàn tật, phác đồ/độ hiếm dược liệu, triage khi thiếu thuốc, nghề y có diagnosis thay vì tự trị tuyệt đối.
+- Kinh tế nâng cao: thị trường riêng từng vùng/faction, hợp đồng kỳ hạn, vay–nợ–thế chấp, tài sản thanh lý khi phá sản, mùa vụ và caravan arbitrage.
+- Activity content tiếp: săn dược, ngoại giao, khảo sát mỏ/linh mạch, cứu viện, sabotage; thêm travel time/location, capacity theo tổ đội và chuỗi trust của outsider.
+- Event content cần mở từ 2 lên ít nhất 20 definition, thêm requirement/weight/modifier data-driven, event cascade debugger, expiry/priority và lựa chọn do AI quản gia xử lý theo policy.
 - Tiên đạo mở rộng sau Trúc Cơ: Kim Đan trở lên, nhiều tông môn/faction/location, luyện đan-phù-trận chi tiết, chiến đấu tu sĩ và thị trường linh vật động.
 - Traits/modifier/requirement engine có nội dung gameplay thực.
 - Faction/location nâng cao: di chuyển, tài sản riêng, kinh tế thế lực, chiến tranh và event choice; world map quan hệ/discovery/encounter tự động đã có.
@@ -128,6 +138,9 @@ Các nội dung sau **có trong plan nhưng chưa được code**:
 - Desktop app Tauri.
 - Migration framework độc lập, content validator và save inspector chuyên dụng; autosave trình duyệt v1 đã có.
 - Soak/balance tests quy mô lớn.
+- Replayability sâu hơn: ending riêng theo từng origin, nhiều rival/faction đồng thời, personal-request chain nhiều nhánh có rời tộc/hôn phối/hoạt động thật, và event director data-driven policy để cùng seed vẫn ra run khác nhau rõ rệt hơn.
+- UI content còn thiếu không phải command parity: thêm visualization/lịch sử cho personal-request chain đã đóng, timeline riêng của rival/faction và hint cân bằng theo origin trong onboarding.
+- Kinh tế theo vùng/faction và quan hệ thế lực persist lâu hơn để tạo nhánh chơi lại rõ rệt giữa cùng một family seed.
 
 ### Kết luận chính xác
 
@@ -165,8 +178,11 @@ npm test
 # Chạy Web UI khi phát triển
 npm run web:dev
 
-# Typecheck và build Web UI production ra `dist/`
+# Typecheck toàn monorepo và build Web UI production ra `dist/`
 npm run build
+
+# Chỉ build Web UI production
+npm run web:build
 
 # Chạy simulation batch
 npm run simulation:run -- --seed normal-001 --years 200
@@ -326,25 +342,24 @@ Mỗi tháng hiện xử lý theo thứ tự:
 
 1. Tăng `totalMonths`, tính year/month.
 2. Sinh `MONTH_ADVANCED` event.
-3. Tìm các người trưởng thành độc thân, có xác suất hôn nhân và tạo phối ngẫu mới nếu phù hợp.
-4. Tìm các phụ nữ trưởng thành đã kết hôn, có xác suất sinh con.
-5. Roll tử vong cho mỗi nhân vật sống.
-6. Nếu tộc trưởng chết, chọn người kế vị hoặc kết thúc gia tộc.
-7. Cập nhật timestamp metadata.
-8. Chạy invariant validation.
+3. Hôn nhân → tick thai kỳ/sinh → health/điều trị → tử vong/kế vị.
+4. Phân công tự trị, lương/hợp đồng, nghiên cứu và nghề chuyên môn.
+5. Cập nhật giá thị trường → food/trade → activity → học tập/phúc lợi.
+6. Tiên duyên/tu luyện → world encounter → general pending event.
+7. Chốt ledger kinh tế, phá sản/phục hồi, analytics/timestamp và invariant.
 
-Đây **không phải** toàn bộ thứ tự trong design plan; health, activity, economy, intel, event system chưa tồn tại nên chưa có bước tương ứng.
+Intel tiên duyên vẫn có resolver riêng; effect/pending queue chung hiện phục vụ content ngoài tiên duyên và còn ít definition.
 
 ### Hôn nhân và sinh con
 
 - Người trưởng thành chưa có spouse, từ 18–35 tuổi, có thể kết hôn ngẫu nhiên.
 - Phối ngẫu mới được tạo là thành viên Phạm gia cho mục đích prototype; đây là một giản lược và cần thiết kế lại khi thêm family/faction bên ngoài.
-- Sinh con là roll trực tiếp theo tháng, chưa có `PregnancyState` hay thời gian mang thai.
-- Có giới hạn thô là không tạo hôn nhân mới nếu tổng character đạt 60 người.
+- Thụ thai là roll theo tháng; sinh chỉ xảy ra khi `PregnancyState` đạt tháng dự sinh thứ chín.
+- Hôn nhân/thụ thai dừng theo Housing, gia thất, food reserve và population target của governance.
 
 ### Tử vong và kế vị
 
-- Xác suất tử vong tăng theo tuổi; không có combat, bệnh hoặc tai nạn thực sự.
+- Xác suất tử vong tăng theo tuổi, cảnh giới và tổng severity thương bệnh; death event ghi `cause` và `healthBurden`.
 - Khi spouse chết, spouse relation còn lại bị gỡ để đảm bảo relation hai chiều.
 - Kế vị hiện tự động: chọn người sống, trưởng thành theo ưu tiên generation, loyalty + intelligence, rồi tuổi.
 - Đây là resolver tạm thời. Nó chưa có decision event khi có nhiều ứng viên và chưa xét toàn bộ tiêu chí của plan.
@@ -374,7 +389,7 @@ Mỗi entry có tháng, title, description, character liên quan và importance 
 
 ### Test đang có
 
-- 142 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, world/perspective simulation, năm nhóm Three.js scene builder, century living-rig stress và read-model UI.
+- 153 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, pregnancy/health/economy/activity/event runtime, world/perspective simulation, năm nhóm Three.js scene builder, century living-rig stress và read-model UI.
 - Có hồi quy cho nhập/thoát/hủy nhập thân, personal event blocking/choice, du hành, tĩnh tu, bảo vệ nhân vật khỏi automation, world-map migration, độ hiếm tiên gia, encounter võ/tiên dài hạn, guardian deficit, trần linh căn, điều kiện Linh điền và việc chia nhỏ `advance` không được đổi kết quả mô phỏng.
 - Có soak/benchmark dài hạn và hồi quy nén hàng trăm nghìn event.
 
@@ -382,8 +397,8 @@ Mỗi entry có tháng, title, description, character liên quan và importance 
 
 ```text
 npm run typecheck  → pass
-npm test           → 142/142 test pass
-npm run build      → pass
+npm test           → 153/153 test pass
+npm run web:build  → pass
 Sites smoke        → pass
 custom living-3D audit, 3 seed × 15 thập kỷ × 4 scene + đủ 7 action diorama → 201 scene pass, tối đa 167 object/scene
 persistent living-rig stress, 1 seed × 15 thập kỷ × estate/martial/immortal × 5 animation phase → 45 scene / 225 animation sample pass, dưới 500 object/scene
@@ -412,13 +427,13 @@ Run Full Governance `normal-001` gần nhất tới năm 151 có 43 người s�
 
 1. **Đây là MVP có Web UI v2, không phải game hoàn chỉnh.** Nó đã có tuyến tiên duyên first-playable nhưng chưa có combat tu sĩ hay thế giới/faction tu hành đầy đủ.
 2. **World map hiện là lớp discovery/encounter tự động.** Đã có faction, location và relation nhưng chưa có event choice, di chuyển, chiến tranh lãnh thổ hoặc thị trường động giữa các thế lực.
-3. **Hôn nhân/sinh con là prototype logic.** Chưa có pregnancy, chưa chống mọi trường hợp quan hệ phức tạp, và phối ngẫu được đưa ngay vào player family.
+3. **Hôn nhân/sinh con vẫn là prototype logic.** Đã có thai kỳ chín tháng nhưng chưa có song thai, sảy thai, quyết định khó sinh hoặc chống mọi trường hợp quan hệ phức tạp; phối ngẫu vẫn được đưa ngay vào player family.
 4. **Tên có thể trùng.** Name pool ngắn, nên chronicle có thể có nhiều nhân vật cùng tên.
 5. **`dist/` chỉ là build artifact.** Không chỉnh trực tiếp và không commit.
 6. **`package-lock.json` và `pnpm-workspace.yaml` cùng tồn tại.** Chọn npm hoặc chuyển hẳn pnpm trước khi mở rộng project.
 7. **Save validation chưa dùng Zod.** Hiện validate cấu trúc tối thiểu và invariant; validation schema/migration đầy đủ là Phase 0/1 tiếp theo.
 8. **Autosave mới chỉ có trên Web UI.** CLI vẫn dùng save/load thủ công.
-9. **Không có health system.** Type `HealthCondition` tồn tại nhưng resolver chưa làm.
+9. **Health mới ở mức hệ thống nền.** Đã có phát sinh–điều trị–hồi phục và tác động hiệu suất/tử vong, chưa có epidemic, diagnosis, bệnh mạn hoặc injury anatomy.
 
 ---
 
@@ -428,8 +443,8 @@ Thứ tự này giữ sát `plan.md` nhưng điều chỉnh để nhanh chóng c
 
 ### Bước A — Hoàn thiện family simulation
 
-- Thêm pregnancy state và birth sau 9 tháng.
-- Thêm bệnh, injury, hồi phục và nguyên nhân chết.
+- Đã thêm pregnancy state và birth sau 9 tháng.
+- Đã thêm bệnh, injury, điều trị, hồi phục và nguyên nhân chết.
 - Hoàn thiện marriage rules; tránh quan hệ không hợp lệ.
 - Làm succession candidate/scoring rõ ràng.
 - Thêm soak test 100–200 năm và invariant mở rộng.
@@ -448,15 +463,15 @@ Thứ tự này giữ sát `plan.md` nhưng điều chỉnh để nhanh chóng c
 
 ### Bước C — Economy + activities
 
-- Đã có: kho food macro, tiêu thụ thực phẩm, mua cứu trợ, farming, teaching và trade phần dư.
-- Cần thêm: escort, điều tra, thuê người ngoài, chi phí/giá thị trường, hủy/phân công activity tổng quát, report và injury risk.
+- Đã có: kho food macro, tiêu thụ thực phẩm, mua cứu trợ, farming, teaching, trade phần dư, giá thị trường, ledger/maintenance/phá sản và ba activity escort–điều tra–thuê outsider với hủy/phân công/rủi ro.
+- Cần thêm: thị trường theo vùng, debt/liquidation, activity content/location/capacity và report cân bằng chuyên sâu.
 
 **Kết quả:** game bắt đầu có lựa chọn tài nguyên và nhân sự.
 
 ### Bước D — Events và intel
 
-- Pending event queue + choice command.
-- 20 event đầu tiên.
+- Đã có pending event queue + effect engine + choice command dùng chung.
+- Đã có 2 event nền; cần 18+ event tiếp theo và content definition data-driven.
 - Rumor/investigate progression.
 - Chuỗi tiếp cận tiên nhân kết thúc vertical slice.
 

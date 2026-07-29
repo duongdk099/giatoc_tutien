@@ -1,7 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { CheckCircle2, Download, FileJson, Globe2, HardDrive, RotateCcw, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
-import type { GovernanceMode } from "../../../../packages/domain-common/src/index.js";
+import type { DoctrineId, GovernanceMode, LegacyObjectiveId, RunOriginId } from "../../../../packages/domain-common/src/index.js";
+import { DOCTRINES, LEGACY_OBJECTIVES, RUN_ORIGINS } from "../../../../packages/simulation-core/src/index.js";
 import { useGameSession, AUTOSAVE_KEY } from "../session/GameSession.js";
 import { Button, Card, ConfirmDialog, Field, Hint, ScreenHeader } from "../components/ui.js";
 
@@ -9,6 +10,7 @@ export default function SettingsScreen() {
   const { state, status, autosaveStatus, lastSavedAt, preferences, setPreferences, exportSave, importSave, createGame } = useGameSession();
   const inputRef = useRef<HTMLInputElement>(null);
   const [seed, setSeed] = useState(state?.meta.seed ?? "normal-001"); const [mode, setMode] = useState<GovernanceMode>("manual");
+  const [origin, setOrigin] = useState<RunOriginId>("balanced"); const [objective, setObjective] = useState<LegacyObjectiveId | "">(""); const [doctrines, setDoctrines] = useState<DoctrineId[]>([]);
   const [newGameOpen, setNewGameOpen] = useState(false); const [importOpen, setImportOpen] = useState(false); const [pendingImport, setPendingImport] = useState<{ json: string; seed?: string; version?: number; year?: number }>(); const [fileError, setFileError] = useState("");
   const busy = status === "running" || status === "cancelling";
   const download = async () => {
@@ -43,9 +45,9 @@ export default function SettingsScreen() {
     </div>
     <Card title="Tạo run mới" eyebrow="SEED VÀ QUYỀN HẠN" tone="danger-zone">
       <p>Tạo game mới sẽ thay autosave hiện tại sau khi xác nhận. Hãy Export trước nếu muốn giữ run này.</p>
-      <div className="new-game-form"><Field label="Seed"><input value={seed} onChange={event => setSeed(event.target.value)} /></Field><Field label="Chế độ ban đầu"><select value={mode} onChange={event => setMode(event.target.value as GovernanceMode)}><option value="manual">Thủ công</option><option value="assisted">Hỗ trợ</option><option value="full_autonomy">Toàn quyền</option></select></Field><Button variant="danger" icon={<RotateCcw />} disabled={busy} onClick={() => setNewGameOpen(true)}>Tạo game mới</Button></div>
+      <div className="new-game-form"><Field label="Seed"><input value={seed} onChange={event => setSeed(event.target.value)} /></Field><Field label="Chế độ ban đầu"><select value={mode} onChange={event => setMode(event.target.value as GovernanceMode)}><option value="manual">Thủ công</option><option value="assisted">Hỗ trợ</option><option value="full_autonomy">Toàn quyền</option></select></Field><Field label="Khởi nguyên"><select value={origin} onChange={event => { const next = event.target.value as RunOriginId; setOrigin(next); setObjective(""); setDoctrines([]); }}>{(Object.keys(RUN_ORIGINS) as RunOriginId[]).map(id => <option key={id} value={id}>{RUN_ORIGINS[id].name}</option>)}</select><small>{RUN_ORIGINS[origin].description}</small></Field><Field label="Mục tiêu truyền thừa"><select value={objective} onChange={event => setObjective(event.target.value as LegacyObjectiveId | "")}><option value="">Theo khởi nguyên ({LEGACY_OBJECTIVES[RUN_ORIGINS[origin].objective].name})</option>{(Object.keys(LEGACY_OBJECTIVES) as LegacyObjectiveId[]).map(id => <option key={id} value={id}>{LEGACY_OBJECTIVES[id].name}</option>)}</select></Field><div className="doctrine-picker"><b>Doctrine khởi đầu (tối đa 2; để trống dùng preset origin)</b>{(Object.keys(DOCTRINES) as DoctrineId[]).map(id => <label key={id}><input type="checkbox" checked={doctrines.includes(id)} disabled={!doctrines.includes(id) && doctrines.length >= 2} onChange={() => setDoctrines(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])} /><span>{DOCTRINES[id].name}<small>{DOCTRINES[id].description}</small></span></label>)}</div><Button variant="danger" icon={<RotateCcw />} disabled={busy} onClick={() => setNewGameOpen(true)}>Tạo game mới</Button></div>
     </Card>
-    <ConfirmDialog open={newGameOpen} onOpenChange={setNewGameOpen} title="Thay run hiện tại?" description={`Seed mới: ${seed || "normal-001"}. Autosave hiện tại sẽ được thay sau khi game mới khởi tạo thành công.`} confirmLabel="Tạo run mới" tone="danger" onConfirm={() => { setNewGameOpen(false); void createGame(seed, mode); }} />
+    <ConfirmDialog open={newGameOpen} onOpenChange={setNewGameOpen} title="Thay run hiện tại?" description={`Seed mới: ${seed || "normal-001"} · ${RUN_ORIGINS[origin].name}. Autosave hiện tại sẽ được thay sau khi game mới khởi tạo thành công.`} confirmLabel="Tạo run mới" tone="danger" onConfirm={() => { setNewGameOpen(false); void createGame(seed, mode, { origin, ...(objective ? { objective } : {}), ...(doctrines.length ? { doctrines } : {}) }); }} />
     <Dialog.Root open={importOpen} onOpenChange={setImportOpen}><Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="dialog"><Dialog.Close className="sheet-close" aria-label="Đóng"><X /></Dialog.Close><FileJson /><Dialog.Title>Nạp save này?</Dialog.Title><Dialog.Description>Seed {pendingImport?.seed ?? "không rõ"} · schema v{pendingImport?.version ?? "?"} · năm {pendingImport?.year ?? "?"}. Autosave hiện tại chỉ bị thay khi migration thành công.</Dialog.Description><div className="dialog__actions"><Button variant="ghost" onClick={() => setImportOpen(false)}>Hủy</Button><Button icon={<Upload />} disabled={!pendingImport || busy} onClick={async () => { if (pendingImport && await importSave(pendingImport.json)) { setImportOpen(false); setPendingImport(undefined); } }}>Nạp và migrate</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>;
 }

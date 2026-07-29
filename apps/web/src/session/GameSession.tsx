@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { DomainEvent, GameCommand, GameError, GameReport, GameState, GovernanceMode } from "../../../../packages/domain-common/src/index.js";
+import type { DomainEvent, GameCommand, GameError, GameReport, GameState, GovernanceMode, DoctrineId, LegacyObjectiveId, RunOriginId } from "../../../../packages/domain-common/src/index.js";
 import { selectFamilySummary } from "../../../../packages/game-read-model/src/index.js";
 import { GameClient, type GameResult } from "../gameClient.js";
 
@@ -42,7 +42,7 @@ interface GameSessionValue {
   clearErrors: () => void;
   exportSave: () => Promise<string>;
   importSave: (json: string) => Promise<boolean>;
-  createGame: (seed: string, mode?: GovernanceMode) => Promise<boolean>;
+  createGame: (seed: string, mode?: GovernanceMode, setup?: { origin?: RunOriginId; objective?: LegacyObjectiveId; doctrines?: DoctrineId[] }) => Promise<boolean>;
   setPreferences: (patch: Partial<UiPreferences>) => void;
 }
 
@@ -156,11 +156,11 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
     finally { pendingRef.current = false; }
   }, [applyResult, client, state]);
 
-  const createGame = useCallback(async (seed: string, mode: GovernanceMode = "manual"): Promise<boolean> => {
+  const createGame = useCallback(async (seed: string, mode: GovernanceMode = "manual", setup?: { origin?: RunOriginId; objective?: LegacyObjectiveId; doctrines?: DoctrineId[] }): Promise<boolean> => {
     if (pendingRef.current) return false;
     pendingRef.current = true; setStatus("running"); setErrors([]);
     try {
-      let result = await client.create(seed.trim() || "normal-001");
+      let result = await client.create(seed.trim() || "normal-001", setup);
       if (mode !== "manual") result = await client.command({ type: "SET_GOVERNANCE_MODE", mode });
       applyResult(result); setReports([]); setLastAdvance(undefined); return true;
     } catch (caught) { setErrors(caught as GameError[]); setStatus(state?.gameOver ? "game-over" : state ? "ready" : "error"); return false; }

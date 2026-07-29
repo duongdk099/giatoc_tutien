@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
 import type { DomainEvent, GameCommand, GameReport, GameState } from "../../../packages/domain-common/src/index.js";
 import { createGame, execute, loadSave, serializeSave } from "../../../packages/simulation-core/src/index.js";
+import type { GameSetupOptions } from "../../../packages/simulation-core/src/index.js";
 
 type WorkerRequest =
-  | { id: string; type: "CREATE"; seed: string }
+  | { id: string; type: "CREATE"; seed: string; setup?: GameSetupOptions }
   | { id: string; type: "COMMAND"; command: GameCommand }
   | { id: string; type: "LOAD"; json: string }
   | { id: string; type: "SERIALIZE" }
@@ -52,7 +53,7 @@ self.onmessage = async (message: MessageEvent<WorkerRequest>) => {
   try {
     if (request.type === "CANCEL") { cancelled = true; return; }
     if (request.type === "CREATE") {
-      state = createGame(request.seed.trim() || "normal-001");
+      state = createGame(request.seed.trim() || "normal-001", request.setup);
       post({ id: request.id, type: "RESULT", state, reports: [], events: [], save: serializeSave(state) });
       return;
     }

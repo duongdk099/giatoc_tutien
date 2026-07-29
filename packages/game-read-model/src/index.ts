@@ -369,6 +369,8 @@ export function selectActionCenter(state: GameState): ActionCenterItem[] {
   if (family.governanceMode !== "full_autonomy" && autonomy.idleAdults.length) items.push({ id: "idle-adults", severity: "recommended", title: "Có người trưởng thành nhàn rỗi", description: `${autonomy.idleAdults.length} người chưa có nhiệm vụ rõ ràng.`, route: "/clan/members", characterId: autonomy.idleAdults[0]?.id });
   const verified = Object.values(state.immortalIntels).filter(intel => intel.status === "verified").length;
   if (verified) items.push({ id: "verified-intel", severity: "opportunity", title: "Tiên duyên chờ tiếp xúc", description: `${verified} manh mối đã được xác thực.`, route: "/paths/immortal" });
+  if (state.events.pendingEvents.length) items.push({ id: "pending-events", severity: "opportunity", title: "Biến cố chờ quyết định", description: `${state.events.pendingEvents.length} biến cố đang chờ chọn cách xử lý.`, route: "/management/economy" });
+  if (family.economy?.bankrupt) items.push({ id: "bankruptcy", severity: "critical", title: "Gia tộc đang phá sản", description: "Cần khôi phục ngân quỹ, sáu tháng lương thực và giải quyết nợ lương.", route: "/management/economy" });
   if (!items.length) items.push({ id: "stable", severity: "info", title: "Gia tộc đang ổn định", description: family.governanceMode === "full_autonomy" ? "Có thể tiếp tục advance và theo dõi quyết sách của quản gia." : "Có thể phát triển cơ nghiệp hoặc tiếp tục thời gian.", route: "/chronicle/timeline" });
   return items;
 }

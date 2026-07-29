@@ -1,4 +1,5 @@
 import type { DomainEvent, GameCommand, GameError, GameReport, GameState } from "../../../packages/domain-common/src/index.js";
+import type { GameSetupOptions } from "../../../packages/simulation-core/src/index.js";
 
 export interface GameResult {
   state: GameState;
@@ -9,7 +10,7 @@ export interface GameResult {
 }
 
 type WorkerRequest =
-  | { type: "CREATE"; seed: string }
+  | { type: "CREATE"; seed: string; setup?: GameSetupOptions }
   | { type: "COMMAND"; command: GameCommand }
   | { type: "LOAD"; json: string }
   | { type: "SERIALIZE" };
@@ -60,7 +61,7 @@ export class GameClient {
     });
   }
 
-  create(seed: string): Promise<GameResult> { return this.request({ type: "CREATE", seed }); }
+  create(seed: string, setup?: GameSetupOptions): Promise<GameResult> { return this.request({ type: "CREATE", seed, setup }); }
   load(json: string): Promise<GameResult> { return this.request({ type: "LOAD", json }); }
   command(command: GameCommand): Promise<GameResult> { return this.request({ type: "COMMAND", command }); }
   serialize(): Promise<string> { return this.request({ type: "SERIALIZE" }); }

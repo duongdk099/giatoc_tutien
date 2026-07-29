@@ -1,9 +1,11 @@
 import {
-  characterId, familyId, type CharacterId, type CharacterState, type DomainEvent,
+  characterId, familyId, activityId, type CharacterId, type CharacterState, type DomainEvent,
   type GameCommand, type GameState, type CommandResult, type FamilyState, type RandomState,
   type SaveGame, type FamilyStrategy, type GovernanceMode, type FamilyProjectId, type SupportSupplyId, type FamilyExpertiseId, type FamilyResearchId, type FamilyAssetId, type FamilyVocationalId,
   type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank, type FamilyAnnualSnapshot,
   type WorldState, type WorldFactionState, type WorldEncounterKind, type PlayerPerspectiveState, type PersonalActionType, type PersonalEventKind, type ImmortalRitualId,
+  type ActivityType, type ActivityInstance, type ActivityInstanceId, type EventChoice, type EffectDefinition, type ResourceId, type OutsiderSpecialty,
+  type RunOriginId, type LegacyObjectiveId, type DoctrineId, type CharacterAmbition, type CharacterPersonality,
 } from "../../domain-common/src/index.js";
 
 const YEAR_ZERO = 1;
@@ -37,7 +39,24 @@ const MARTIAL_HERITAGE: Record<MartialHeritage, { name: string; description: str
   breakthrough: { name: "Phá cảnh", description: "lưu lại yếu quyết vượt quan" },
   inheritance: { name: "Truyền thừa", description: "để hậu bối nhập môn nhanh hơn" },
 };
-const TRAITS = ["diligent", "brave", "cautious", "studious", "loyal", "lucky", "honest", "ambitious"];
+const TRAITS: CharacterPersonality[] = ["diligent", "brave", "cautious", "studious", "loyal", "lucky", "honest", "ambitious"];
+const PERSONALITIES: CharacterPersonality[] = ["diligent", "brave", "cautious", "studious", "loyal", "lucky", "honest", "ambitious", "greedy", "proud", "compassionate"];
+const AMBITIONS: CharacterAmbition[] = ["security", "wealth", "martial_glory", "scholarship", "healing", "wanderlust", "immortality", "family"];
+const ORIGIN_NAMES: Record<RunOriginId, string> = {
+  balanced: "Căn cơ bình ổn",
+  exiled_branch: "Chi tộc lưu vong",
+  fallen_martial_hall: "Võ quán suy tàn",
+  merchant_debt: "Thương gia mắc nợ",
+  healer_lineage: "Y mạch gia truyền",
+  frontier_settlers: "Khai hoang biên địa",
+};
+const OBJECTIVE_NAMES: Record<LegacyObjectiveId, string> = {
+  survive_century: "Trăm năm hưng thịnh",
+  martial_house: "Võ đạo thế gia",
+  merchant_league: "Thương hội bá chủ",
+  healer_legacy: "Y đạo cứu thế",
+  immortal_foothold: "Tiên môn nhập thế",
+};
 
 function hashSeed(seed: string): number {
   let value = 2166136261;
@@ -72,6 +91,12 @@ function nextRandom(random: RandomState): number {
 function int(state: GameState, min: number, max: number): number { return Math.floor(next(state) * (max - min + 1)) + min; }
 function chance(state: GameState, probability: number): boolean { return next(state) < Math.max(0, Math.min(1, probability)); }
 function pick<T>(state: GameState, values: readonly T[]): T { return values[int(state, 0, values.length - 1)]!; }
+function pickByHash<T>(seed: string, key: string, values: readonly T[]): T {
+  return values[hashSeed(`${seed}|${key}`) % values.length]!;
+}
+function intByHash(seed: string, key: string, min: number, max: number): number {
+  return Math.floor((hashSeed(`${seed}|${key}`) >>> 0) / 4294967296 * (max - min + 1)) + min;
+}
 function immortalRandom(state: GameState): RandomState {
   return state.families[FAMILY_ID].immortalPath.rng ??= createRandomState(`${state.meta.seed}|immortal-path`);
 }
@@ -115,6 +140,41 @@ function createPerspective(seed: string): PlayerPerspectiveState {
   return { mode: "family", locationId: "nam-son", journal: [], rng: createRandomState(`${seed}|personal`) };
 }
 
+export interface GameSetupOptions {
+  origin?: RunOriginId;
+  objective?: LegacyObjectiveId;
+  doctrines?: DoctrineId[];
+}
+
+export const RUN_ORIGINS: Record<RunOriginId, { name: string; description: string; objective: LegacyObjectiveId; doctrines: DoctrineId[] }> = {
+  balanced: { name: ORIGIN_NAMES.balanced, description: "Khởi đầu tiêu chuẩn, không có nợ lớn hay kẻ thù truyền kiếp.", objective: "survive_century", doctrines: ["survival_first"] },
+  exiled_branch: { name: ORIGIN_NAMES.exiled_branch, description: "Bị ép rời quê cũ, có nhiều ảnh hưởng cũ nhưng danh tiếng thấp và áp lực đối địch.", objective: "survive_century", doctrines: ["survival_first", "honor_bound"] },
+  fallen_martial_hall: { name: ORIGIN_NAMES.fallen_martial_hall, description: "Từng mở võ quán rồi sa sút; có võ học tốt hơn nhưng rival định kỳ tìm tới thách đấu.", objective: "martial_house", doctrines: ["martial_supremacy", "honor_bound"] },
+  merchant_debt: { name: ORIGIN_NAMES.merchant_debt, description: "Có mạng lưới thương nhân và caravan sớm, đổi lại mang món nợ dai dẳng.", objective: "merchant_league", doctrines: ["profit_seeking"] },
+  healer_lineage: { name: ORIGIN_NAMES.healer_lineage, description: "Y thuật gia truyền, nhiều thuốc và hồi phục tốt hơn; thường bị kéo vào biến cố dịch bệnh.", objective: "healer_legacy", doctrines: ["merciful_house"] },
+  frontier_settlers: { name: ORIGIN_NAMES.frontier_settlers, description: "Đất biên địa rộng, lương ban đầu tốt hơn nhưng danger cao, dễ gặp giang hồ và tiên tích.", objective: "immortal_foothold", doctrines: ["survival_first"] },
+};
+
+export const LEGACY_OBJECTIVES: Record<LegacyObjectiveId, { name: string; description: string }> = {
+  survive_century: { name: OBJECTIVE_NAMES.survive_century, description: "Sống qua 100 năm, giữ dân số, danh tiếng và kho lương ổn định." },
+  martial_house: { name: OBJECTIVE_NAMES.martial_house, description: "Dựng võ đường mạnh, sinh ra cường giả và bảo hộ gia tộc bằng võ uy." },
+  merchant_league: { name: OBJECTIVE_NAMES.merchant_league, description: "Tích lũy ngân quỹ, caravan, thương đạo và branch estate." },
+  healer_legacy: { name: OBJECTIVE_NAMES.healer_legacy, description: "Phát triển clinic, wellness, thuốc và cứu người qua dịch bệnh." },
+  immortal_foothold: { name: OBJECTIVE_NAMES.immortal_foothold, description: "Mở tiên duyên, dựng linh điền và có tu sĩ đứng vững." },
+};
+
+/** Player-visible doctrine rules. Keep the prose here so every client presents the same contract. */
+export const DOCTRINES: Record<DoctrineId, { name: string; description: string }> = {
+  survival_first: { name: "Sinh tồn trước", description: "Áp lực biến cố tăng chậm hơn; lời từ chối tâm nguyện bớt làm rạn nứt lòng người." },
+  honor_bound: { name: "Trọng danh dự", description: "Thắng tỷ võ tạo uy thế lớn, nhưng nhún nhường trước rival để lại vết nhục lâu dài." },
+  profit_seeking: { name: "Trọng thương", description: "Cơ hội và tâm nguyện thương nghiệp đến sớm hơn; ủng hộ thương đạo sinh thêm ngân quỹ." },
+  scholar_gentry: { name: "Sĩ tộc", description: "Ưu tiên chí hướng học vấn; các quyết định học hành tích thêm cống hiến và danh tiếng." },
+  martial_supremacy: { name: "Võ vi tôn", description: "Ưu tiên chí hướng võ đạo; tỷ võ có phần thưởng lớn hơn nhưng rival cũng khó yên hơn." },
+  merciful_house: { name: "Nhân y", description: "Ưu tiên chí hướng cứu người; mở dược phòng qua dịch bệnh đem lại thêm danh tiếng và y dược." },
+};
+
+function hasDoctrine(family: FamilyState, doctrine: DoctrineId): boolean { return family.doctrines?.includes(doctrine) ?? false; }
+
 function clone<T>(value: T): T { return structuredClone(value); }
 function nameOf(character: CharacterState): string { return `${character.identity.familyName} ${character.identity.firstName}`; }
 function controlledCharacterId(state: GameState): CharacterId | undefined {
@@ -138,7 +198,7 @@ function makeCharacter(state: GameState, input: {
       ? { health: newbornAttribute(), intelligence: newbornAttribute(), martialTalent: newbornAttribute(), social: newbornAttribute(), luck: newbornAttribute(), loyalty: newbornAttribute() }
       : { health: lowNormalAttribute(), intelligence: lowNormalAttribute(), martialTalent: lowNormalAttribute(), social: lowNormalAttribute(), luck: lowNormalAttribute(), loyalty: int(state, 45, 75) },
     skills: { literacy: int(state, 0, 10), martialArts: input.age < 16 ? 0 : int(state, 0, 10), commerce: int(state, 0, 10), teaching: int(state, 0, 10), investigation: int(state, 0, 10), medicine: int(state, 0, 10) },
-    traits: [pick(state, TRAITS)], parents: input.parents ?? [], children: [], spouseIds: [], householdRole: "clan_member", workLearning: { farmHealthProgress: 0, farmIntelligenceProgress: 0, farmHealthBreakthroughMonths: 0, tradeIntelligenceProgress: 0, tradeHealthProgress: 0, tradeIntelligenceBreakthroughMonths: 0, bodyTrainingDays: 0, martialPracticeDays: 0, martialBreakthroughDays: 0 }, contributionPoints: input.age < 16 ? 120 : 20, totalContributionPoints: input.age < 16 ? 120 : 20, educationGrantPoints: input.age < 16 ? 120 : 0, martialArtProgress: {}, martialRank: "ordinary", spiritualAptitude: spiritualAptitudeFor(state.meta.seed, String(input.id), spiritualLineageBonus), spiritualAptitudeRevealed: false, healthConditions: [], status: "alive", flags: input.age >= 16 ? { cameOfAge: true } : {}, metadata: {},
+    traits: [pick(state, TRAITS)], personality: pickByHash(state.meta.seed, `${input.id}|personality`, PERSONALITIES), ambition: pickByHash(state.meta.seed, `${input.id}|ambition`, AMBITIONS), stress: input.age < 12 ? 0 : intByHash(state.meta.seed, `${input.id}|stress`, 0, 12), parents: input.parents ?? [], children: [], spouseIds: [], householdRole: "clan_member", workLearning: { farmHealthProgress: 0, farmIntelligenceProgress: 0, farmHealthBreakthroughMonths: 0, tradeIntelligenceProgress: 0, tradeHealthProgress: 0, tradeIntelligenceBreakthroughMonths: 0, bodyTrainingDays: 0, martialPracticeDays: 0, martialBreakthroughDays: 0 }, contributionPoints: input.age < 16 ? 120 : 20, totalContributionPoints: input.age < 16 ? 120 : 20, educationGrantPoints: input.age < 16 ? 120 : 0, martialArtProgress: {}, martialRank: "ordinary", spiritualAptitude: spiritualAptitudeFor(state.meta.seed, String(input.id), spiritualLineageBonus), spiritualAptitudeRevealed: false, healthConditions: [], status: "alive", flags: input.age >= 16 ? { cameOfAge: true } : {}, metadata: {},
   };
 }
 
@@ -164,10 +224,10 @@ function event(state: GameState, type: string, payload: Record<string, unknown>)
   return { id: `event-${state.clock.totalMonths}-${state.rng.cursor}`, type, occurredAtMonth: state.clock.totalMonths, sourceModule: "simulation-core", payload };
 }
 
-export function createGame(seed = "normal-001"): GameState {
+export function createGame(seed = "normal-001", setup: GameSetupOptions = {}): GameState {
   const state: GameState = {
-    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 13, gameVersion: "0.13.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "immortal-path", "world", "perspective"] },
-    clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [], world: createWorld(seed), perspective: createPerspective(seed),
+    meta: { saveId: `save-${seed}`, saveName: "Phạm Gia Ký", schemaVersion: 15, gameVersion: "0.15.0", seed, difficulty: "normal", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), enabledModules: ["character", "family", "history", "health", "economy", "activity", "event", "legacy", "immortal-path", "world", "perspective"] },
+    clock: { year: YEAR_ZERO, month: 1, totalMonths: 0, day: 1, totalDays: 0 }, rng: createRandomState(seed), playerFamilyId: FAMILY_ID, families: {} as Record<typeof FAMILY_ID, FamilyState>, characters: {}, marriages: [], history: [], teachingAssignments: [], martialArts: { [FAMILY_MARTIAL_ART_ID]: { id: FAMILY_MARTIAL_ART_ID, name: "Phạm Gia Cơ Sở Quyền", difficulty: "easy", description: "Võ học gia truyền đơn giản, phù hợp để rèn nền tảng." } }, immortalIntels: {} as Record<IntelId, ImmortalIntelState>, immortalInvestigations: [], activities: {}, events: { pendingEvents: [], occurrenceCounts: {}, cooldownUntil: {} }, world: createWorld(seed), perspective: createPerspective(seed),
   };
   const specs = [
     ["duc-thanh", "Đức Thành", "male", 1, 52], ["thi-lan", "Thị Lan", "female", 1, 49],
@@ -188,44 +248,164 @@ export function createGame(seed = "normal-001"): GameState {
   for (const child of ["tuan-kiet", "minh-chau"]) { state.characters[characterId(child)].parents = [characterId("duc-binh"), characterId("thi-nguyet")]; for (const parent of ["duc-binh", "thi-nguyet"]) state.characters[characterId(parent)].children.push(characterId(child)); }
   const annualFoodReserve = monthlyFoodDemand(state) * 12;
   const boostedStarter = seed === "normal-001";
-  state.families[FAMILY_ID] = { id: FAMILY_ID, name: "Phạm gia", founderId: characterId("duc-thanh"), leaderId: characterId("van-hung"), stewardAutomationEnabled: false, governanceMode: "manual", activeStrategy: "survival", autonomousStrategySinceMonth: 0, decisionLog: [], analytics: { trackingSinceMonth: 0, annual: [] }, expertise: createFamilyExpertise(), vocationalTraditions: createVocationalTraditions(), lineage: { highestMartialRank: "ordinary" }, contributionTreasury: 0, projects: { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 }, activeSupplies: {}, research: { selectionSource: "autonomous", focusSinceMonth: 0, tracks: { agriculture: { xp: 0, totalXp: 0, level: 0 }, wellness: { xp: 0, totalXp: 0, level: 0 }, martial: { xp: 0, totalXp: 0, level: 0 } } }, assets: {}, branchEstates: 0, reputation: 15, prestige: 5, morality: 55, treasury: boostedStarter ? 30 : 30, food: annualFoodReserve * (boostedStarter ? 1 : 1), spiritFood: 0, medicine: 3, influence: 2, information: 0, flags: {}, immortalPath: { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0, rng: createRandomState(`${seed}|immortal-path`) } };
+  state.families[FAMILY_ID] = { id: FAMILY_ID, name: "Phạm gia", founderId: characterId("duc-thanh"), leaderId: characterId("van-hung"), stewardAutomationEnabled: false, governanceMode: "manual", activeStrategy: "survival", origin: "balanced", objective: "survive_century", doctrines: ["survival_first"], legacyScore: 0, rivalClan: { name: "Trần gia", pressure: 0, lastChallengeMonth: -120 }, eventDirector: { threatClock: 0, opportunityClock: 0, lastRequestMonth: -24 }, autonomousStrategySinceMonth: 0, decisionLog: [], analytics: { trackingSinceMonth: 0, annual: [] }, expertise: createFamilyExpertise(), vocationalTraditions: createVocationalTraditions(), lineage: { highestMartialRank: "ordinary" }, contributionTreasury: 0, projects: { farmland: 0, caravan: 0, academy: 0, training_ground: 0, martial_hall: 0, housing: 0, clinic: 0 }, activeSupplies: {}, research: { selectionSource: "autonomous", focusSinceMonth: 0, tracks: { agriculture: { xp: 0, totalXp: 0, level: 0 }, wellness: { xp: 0, totalXp: 0, level: 0 }, martial: { xp: 0, level: 0, totalXp: 0 } } }, assets: {}, branchEstates: 0, reputation: 15, prestige: 5, morality: 55, treasury: boostedStarter ? 30 : 30, food: annualFoodReserve * (boostedStarter ? 1 : 1), spiritFood: 0, medicine: 3, influence: 2, information: 0, economy: { market: { foodPrice: FOOD_MARKET_PRICE, volatility: 0, lastUpdatedMonth: 0 }, monthlyIncome: 0, monthlyExpenses: 0, outsideIncome: 0, bankrupt: false, bankruptcyCount: 0, lastSettlementMonth: 0 }, flags: {}, immortalPath: { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0, rng: createRandomState(`${seed}|immortal-path`) } };
+  applyRunSetup(state, setup);
   history(state, "succession", "Phạm Văn Hưng trở thành tộc trưởng", "Phạm Văn Hưng, con trai của gia chủ Phạm Đức Thành, dẫn dắt Phạm gia trong những năm đầu lập nghiệp tại huyện Nam Sơn.", [characterId("van-hung")], 4);
   recordAnnualSnapshot(state);
   return state;
 }
 
-function processBirths(state: GameState, events: DomainEvent[]): void {
+function applyRunSetup(state: GameState, setup: GameSetupOptions): void {
+  const origin = setup.origin ?? "balanced";
+  const originSpec = RUN_ORIGINS[origin];
   const family = state.families[FAMILY_ID];
-  const adults = Object.values(state.characters).filter(c => isAdult(c, state.clock.totalMonths) && c.identity.gender === "female" && activeSpouses(state, c).length > 0 && age(c, state.clock.totalMonths) <= 42);
+  family.origin = origin;
+  family.objective = setup.objective ?? originSpec.objective;
+  family.doctrines = [...new Set(setup.doctrines?.length ? setup.doctrines : originSpec.doctrines)].slice(0, 2);
+  family.rivalClan = { name: origin === "fallen_martial_hall" ? "Vũ môn" : origin === "merchant_debt" ? "Hồ gia thương hội" : origin === "exiled_branch" ? "Tạ gia bản tông" : "Trần gia", pressure: origin === "balanced" ? 0 : 12, lastChallengeMonth: -120, relation: origin === "balanced" ? 0 : -5, victories: 0, concessions: 0, grudges: 0 };
+  family.eventDirector = { threatClock: 0, opportunityClock: 0, lastRequestMonth: -24, requestMomentum: 0 };
+  if (origin === "exiled_branch") {
+    family.reputation = 8; family.prestige += 4; family.influence += 4; family.treasury += 10;
+    family.flags.exiled_branch = true;
+  } else if (origin === "fallen_martial_hall") {
+    family.projects.training_ground = 1; family.treasury += 20; family.reputation += 8; family.flags.rival_pressure = true;
+    state.martialArts["fallen-hall-breathing"] = { id: "fallen-hall-breathing", name: "Tàn Quán Dư Tức", difficulty: "medium", heritage: "body", description: "Tàn quyển luyện thể còn sót lại từ võ quán cũ." };
+    const veteran = state.characters[characterId("duc-binh")]; veteran.skills.martialArts += 20; veteran.attributes.health += 12;
+  } else if (origin === "merchant_debt") {
+    family.projects.caravan = 1; family.treasury += 90; family.food = Math.max(0, family.food - 20); family.flags.merchant_debt = true; family.economy!.bankruptcyCount += 1;
+    for (const id of ["van-hung", "minh-quan"]) { const person = state.characters[characterId(id)]; person.skills.commerce += 18; person.attributes.intelligence += 5; person.ambition = "wealth"; }
+  } else if (origin === "healer_lineage") {
+    family.projects.clinic = 1; family.medicine += 12; family.research.tracks.wellness.xp += 20; family.flags.healer_lineage = true;
+    for (const id of ["thi-lan", "ngoc-ha"]) { const person = state.characters[characterId(id)]; person.skills.medicine += 22; person.ambition = "healing"; person.personality = "compassionate"; }
+  } else if (origin === "frontier_settlers") {
+    family.projects.farmland = 1; family.food += monthlyFoodDemand(state) * 6; family.treasury -= 10; family.information += 3; family.flags.frontier_danger = true;
+    state.world.regions.find(region => region.id === "nam-son")!.danger += 1;
+  }
+  family.legacyScore = calculateLegacyScore(state).score;
+  history(state, "major_event", `Khởi nguyên: ${originSpec.name}`, `${originSpec.description} Mục tiêu truyền thừa: ${LEGACY_OBJECTIVES[family.objective].name}.`, [], 4);
+}
+
+export function calculateLegacyScore(state: GameState): { score: number; objective: LegacyObjectiveId; completed: boolean; lines: string[] } {
+  const family = state.families[FAMILY_ID];
+  const objective = family.objective ?? "survive_century";
+  const living = Object.values(state.characters).filter(person => person.status === "alive");
+  const martialPeak = Math.max(...living.map(martialTier), 0);
+  const cultivators = living.filter(person => person.cultivation);
+  const base = Math.floor(state.clock.totalMonths / 12) + living.length * 2 + Math.floor(family.reputation) + Math.floor(family.prestige) + Math.floor(family.treasury / 100) + Math.floor(foodMonths(state));
+  const objectiveScore = objective === "survive_century" ? Math.min(160, Math.floor(state.clock.totalMonths / 6) + living.length * 3 + Math.floor(foodMonths(state) * 2) + Math.floor(family.reputation))
+    : objective === "martial_house" ? martialPeak * 35 + family.projects.martial_hall * 22 + family.projects.training_ground * 10 + Math.floor(family.reputation)
+    : objective === "merchant_league" ? family.projects.caravan * 35 + family.branchEstates * 45 + family.expertise.commerce.level * 10 + Math.floor(family.treasury / 40)
+    : objective === "healer_legacy" ? family.projects.clinic * 35 + family.research.tracks.wellness.level * 25 + family.medicine * 2 + living.filter(person => person.skills.medicine >= 20).length * 15
+    : (family.immortalPath.unlocked ? 70 : 0) + family.immortalPath.spiritFieldLevel * 35 + cultivators.length * 30 + Math.floor(family.immortalPath.favor);
+  const completed = objective === "survive_century" ? state.clock.totalMonths >= 1200 && living.length >= 20 && foodMonths(state) >= 12
+    : objective === "martial_house" ? martialPeak >= 5 && family.projects.martial_hall >= 2
+    : objective === "merchant_league" ? family.projects.caravan >= 3 && family.expertise.commerce.level >= 8 && family.treasury >= 600
+    : objective === "healer_legacy" ? family.projects.clinic >= 3 && family.research.tracks.wellness.level >= 3 && family.medicine >= 20
+    : family.immortalPath.unlocked && family.immortalPath.spiritFieldLevel >= 2 && cultivators.length >= 2;
+  const score = Math.max(0, Math.round(base + objectiveScore - (family.economy?.bankruptcyCount ?? 0) * 25 - Math.max(0, family.rivalClan?.pressure ?? 0)));
+  return { score, objective, completed, lines: [`Objective: ${LEGACY_OBJECTIVES[objective].name}${completed ? " hoàn thành" : " chưa hoàn thành"}.`, `Score: ${score} · base ${base}, objective ${Math.round(objectiveScore)}.`] };
+}
+
+function completePregnancy(state: GameState, mother: CharacterState, events: DomainEvent[]): void {
+  const pregnancy = mother.pregnancy;
+  if (!pregnancy) return;
+  const father = state.characters[pregnancy.fatherId];
+  if (!father) {
+    delete mother.pregnancy;
+    events.push(event(state, "PREGNANCY_ENDED", { motherId: mother.id, fatherId: pregnancy.fatherId, reason: "father_unavailable" }));
+    return;
+  }
+  const gender = chance(state, 0.5) ? "male" : "female";
+  const id = characterId(`child-${state.clock.totalMonths}-${state.rng.cursor}`);
+  const child = makeCharacter(state, { id, firstName: pick(state, gender === "male" ? FIRST_NAMES_MALE : FIRST_NAMES_FEMALE), gender, generation: Math.max(mother.identity.generation, father.identity.generation) + 1, age: 0, parents: [mother.id, father.id], newborn: true });
+  child.identity.birthMonth = state.clock.totalMonths;
+  const strongestTier = Math.max(martialTier(mother), martialTier(father));
+  const bloodline = strongestTier >= 3 ? { healthBonus: 20, talentBonus: 5, startAge: 8, healthInterval: 2, martialInterval: 3, awakeningHealth: 30, awakeningMartial: 20 }
+    : strongestTier === 2 ? { healthBonus: 12, talentBonus: 3, startAge: 8, healthInterval: 3, martialInterval: 6, awakeningHealth: 25, awakeningMartial: 15 }
+    : strongestTier === 1 ? { healthBonus: 5, talentBonus: 1, startAge: 10, healthInterval: 6, martialInterval: 12, awakeningHealth: 20, awakeningMartial: 12 }
+    : undefined;
+  if (bloodline) {
+    child.attributes.health += bloodline.healthBonus; child.attributes.martialTalent += bloodline.talentBonus;
+    const bothParentsStrong = martialTier(mother) >= strongestTier && martialTier(father) >= strongestTier;
+    const foundation = strongestTier >= 4 ? { id: "strongman_foundation", chance: .08, health: 140, martial: 180 } : strongestTier >= 3 ? { id: "bone_strengthening_foundation", chance: .10, health: 80, martial: 80 } : strongestTier === 2 ? { id: "body_tempering_foundation", chance: .15, health: 30, martial: 20 } : { id: "robust_body", chance: .20, health: 25, martial: 12 };
+    const foundationChance = Math.min(.4, foundation.chance + (bothParentsStrong ? .08 : 0) + researchLevel(state, "wellness") * .01 + (hasAsset(state, "medicine_chamber") ? .05 : 0) + (foodMonths(state) >= 24 ? .03 : 0));
+    const inheritedFoundation = chance(state, foundationChance) ? { ...foundation, chance: foundationChance } : undefined;
+    child.metadata.martialBirthBlessing = { strongestTier, ...bloodline, foundation: inheritedFoundation };
+  }
+  state.characters[id] = child; mother.children.push(id); father.children.push(id);
+  const complicationRisk = Math.max(.01, pregnancy.risk - pregnancy.prenatalCare * .01);
+  if (chance(state, complicationRisk)) {
+    mother.healthConditions.push({ id: "injury", name: "Hậu sản suy nhược", source: "accident", severity: 1 + Math.floor(complicationRisk * 10), remainingMonths: 2 });
+    events.push(event(state, "PREGNANCY_COMPLICATION", { motherId: mother.id, characterId: id, risk: complicationRisk }));
+  }
+  delete mother.pregnancy;
+  history(state, "birth", `${nameOf(child)} chào đời`, `${nameOf(mother)} sinh ${gender === "male" ? "con trai" : "con gái"} là ${nameOf(child)} sau chín tháng thai kỳ.${strongestTier >= 2 ? " Thừa hưởng nền tảng cường giả." : ""}`, [mother.id, father.id, id], 3);
+  const inherited = child.metadata.martialBirthBlessing as { healthBonus?: number; talentBonus?: number; foundation?: { id: string; chance: number } } | undefined;
+  events.push(event(state, "CHARACTER_BORN", { characterId: id, motherId: mother.id, fatherId: father.id, gestationMonths: state.clock.totalMonths - pregnancy.conceivedAtMonth, strongestTier, healthBonus: inherited?.healthBonus ?? 0, talentBonus: inherited?.talentBonus ?? 0, foundationId: inherited?.foundation?.id, foundationChance: inherited?.foundation?.chance }));
+}
+
+function processPregnancies(state: GameState, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID];
+  for (const mother of Object.values(state.characters)) {
+    if (mother.status !== "alive" || !mother.pregnancy) continue;
+    const physicians = Object.values(state.characters).filter(person => person.status === "alive" && person.occupation === "physician").length;
+    mother.pregnancy.prenatalCare = Math.min(5, family.projects.clinic + physicians + (family.medicine > 0 ? 1 : 0));
+    if (state.clock.totalMonths >= mother.pregnancy.dueAtMonth) completePregnancy(state, mother, events);
+  }
+  const adults = Object.values(state.characters).filter(c => isAdult(c, state.clock.totalMonths) && c.identity.gender === "female" && !c.pregnancy && activeSpouses(state, c).length > 0 && age(c, state.clock.totalMonths) <= 42);
   for (const mother of adults) {
     if (fullAutonomy(family) && !populationEmergency(state) && livingPopulation(state) >= autonomousPopulationTarget(state)) break;
     const minimumBirthFoodMonths = fullAutonomy(family) && populationEmergency(state) ? 9 : 12;
     if (livingPopulation(state) >= housingCapacity(state) || foodMonths(state) < minimumBirthFoodMonths) break;
-    const birthChance = 0.012 * (fullAutonomy(family) && populationEmergency(state) ? 1.5 : 1);
-    if (!chance(state, birthChance)) continue;
-    const fathers = activeSpouses(state, mother); const father = fathers.sort((a, b) => martialTier(b) - martialTier(a) || b.attributes.health - a.attributes.health)[0];
+    const conceptionChance = 0.02 * (fullAutonomy(family) && populationEmergency(state) ? 1.5 : 1);
+    if (!chance(state, conceptionChance)) continue;
+    const father = activeSpouses(state, mother).sort((a, b) => martialTier(b) - martialTier(a) || b.attributes.health - a.attributes.health)[0];
     if (!father) continue;
-    const gender = chance(state, 0.5) ? "male" : "female";
-    const id = characterId(`child-${state.clock.totalMonths}-${state.rng.cursor}`);
-    const child = makeCharacter(state, { id, firstName: pick(state, gender === "male" ? FIRST_NAMES_MALE : FIRST_NAMES_FEMALE), gender, generation: Math.max(mother.identity.generation, father.identity.generation) + 1, age: 0, parents: [mother.id, father.id], newborn: true });
-    child.identity.birthMonth = state.clock.totalMonths;
-    const strongestTier = Math.max(martialTier(mother), martialTier(father));
-    const bloodline = strongestTier >= 3 ? { healthBonus: 20, talentBonus: 5, startAge: 8, healthInterval: 2, martialInterval: 3, awakeningHealth: 30, awakeningMartial: 20 }
-      : strongestTier === 2 ? { healthBonus: 12, talentBonus: 3, startAge: 8, healthInterval: 3, martialInterval: 6, awakeningHealth: 25, awakeningMartial: 15 }
-      : strongestTier === 1 ? { healthBonus: 5, talentBonus: 1, startAge: 10, healthInterval: 6, martialInterval: 12, awakeningHealth: 20, awakeningMartial: 12 }
-      : undefined;
-    if (bloodline) {
-      child.attributes.health += bloodline.healthBonus; child.attributes.martialTalent += bloodline.talentBonus;
-      const bothParentsStrong = martialTier(mother) >= strongestTier && martialTier(father) >= strongestTier;
-      const foundation = strongestTier >= 4 ? { id: "strongman_foundation", chance: .08, health: 140, martial: 180 } : strongestTier >= 3 ? { id: "bone_strengthening_foundation", chance: .10, health: 80, martial: 80 } : strongestTier === 2 ? { id: "body_tempering_foundation", chance: .15, health: 30, martial: 20 } : { id: "robust_body", chance: .20, health: 25, martial: 12 };
-      const foundationChance = Math.min(.4, foundation.chance + (bothParentsStrong ? .08 : 0) + researchLevel(state, "wellness") * .01 + (hasAsset(state, "medicine_chamber") ? .05 : 0) + (foodMonths(state) >= 24 ? .03 : 0));
-      const inheritedFoundation = chance(state, foundationChance) ? { ...foundation, chance: foundationChance } : undefined;
-      child.metadata.martialBirthBlessing = { strongestTier, ...bloodline, foundation: inheritedFoundation };
+    const maternalAge = age(mother, state.clock.totalMonths);
+    mother.pregnancy = { fatherId: father.id, conceivedAtMonth: state.clock.totalMonths, dueAtMonth: state.clock.totalMonths + 9, risk: Math.min(.25, .03 + Math.max(0, maternalAge - 32) * .01), prenatalCare: 0 };
+    events.push(event(state, "PREGNANCY_STARTED", { motherId: mother.id, fatherId: father.id, dueAtMonth: mother.pregnancy.dueAtMonth, risk: mother.pregnancy.risk }));
+  }
+}
+
+function conditionBurden(person: CharacterState): number {
+  return person.healthConditions.reduce((sum, condition) => sum + Math.max(0, condition.severity), 0);
+}
+
+function addHealthCondition(state: GameState, person: CharacterState, id: "illness" | "injury", severity: number, months: number, events: DomainEvent[], name: string, source: "disease" | "accident" | "activity" | "combat" | "dao"): void {
+  const existing = person.healthConditions.find(condition => condition.id === id && condition.name === name);
+  if (existing) {
+    existing.severity = Math.max(existing.severity, severity);
+    existing.remainingMonths = Math.max(existing.remainingMonths, months);
+  } else person.healthConditions.push({ id, severity, remainingMonths: months, name, source, treated: false });
+  events.push(event(state, id === "illness" ? "CHARACTER_FELL_ILL" : "CHARACTER_INJURED", { characterId: person.id, severity, months, name, source }));
+}
+
+function processHealth(state: GameState, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID];
+  const physicians = Object.values(state.characters).filter(person => person.status === "alive" && person.occupation === "physician").sort((a, b) => b.skills.medicine - a.skills.medicine);
+  for (const person of Object.values(state.characters)) {
+    if (person.status !== "alive") continue;
+    for (const condition of person.healthConditions) {
+      const canTreat = family.medicine >= 1 && !condition.treated && (physicians.length > 0 || family.projects.clinic > 0);
+      if (canTreat) {
+        family.medicine = round2(family.medicine - 1);
+        condition.treated = true;
+        condition.severity = Math.max(0, condition.severity - 1);
+        condition.remainingMonths = Math.max(0, condition.remainingMonths - 1 - Math.floor(family.projects.clinic / 3));
+        const physician = physicians[0];
+        if (physician) { physician.skills.medicine += .1; grantContribution(state, physician, 1); }
+        events.push(event(state, "HEALTH_CONDITION_TREATED", { characterId: person.id, conditionId: condition.id, medicineSpent: 1, physicianId: physician?.id, remainingMonths: condition.remainingMonths }));
+      } else condition.remainingMonths -= 1;
     }
-    state.characters[id] = child; mother.children.push(id); father.children.push(id);
-    history(state, "birth", `${nameOf(child)} chào đời`, `${nameOf(mother)} sinh ${gender === "male" ? "con trai" : "con gái"} là ${nameOf(child)}.${strongestTier >= 2 ? " Thừa hưởng nền tảng cường giả." : ""}`, [mother.id, father.id, id], 3);
-    const inherited = child.metadata.martialBirthBlessing as { healthBonus?: number; talentBonus?: number; foundation?: { id: string; chance: number } } | undefined;
-    events.push(event(state, "CHARACTER_BORN", { characterId: id, motherId: mother.id, fatherId: father.id, strongestTier, healthBonus: inherited?.healthBonus ?? 0, talentBonus: inherited?.talentBonus ?? 0, foundationId: inherited?.foundation?.id, foundationChance: inherited?.foundation?.chance }));
+    const recovered = person.healthConditions.filter(condition => condition.remainingMonths <= 0 || condition.severity <= 0);
+    person.healthConditions = person.healthConditions.filter(condition => condition.remainingMonths > 0 && condition.severity > 0);
+    for (const condition of recovered) events.push(event(state, "HEALTH_CONDITION_RECOVERED", { characterId: person.id, conditionId: condition.id, name: condition.name }));
+    const years = age(person, state.clock.totalMonths);
+    const illnessChance = Math.max(.001, .008 + Math.max(0, years - 50) * .0005 - family.projects.clinic * .001 - vocationalLevel(state, "wellness") * .0005);
+    if (!person.healthConditions.some(condition => condition.id === "illness") && chance(state, illnessChance)) addHealthCondition(state, person, "illness", int(state, 1, 3), int(state, 2, 6), events, years >= 60 ? "Phong hàn tuổi già" : "Phong hàn", "disease");
+    const riskyWork = person.occupation === "farmer" || person.occupation === "trainer" || person.bodyTraining || person.martialTrainingArtId || person.currentActivityId;
+    const injuryChance = riskyWork ? Math.max(.001, .006 - martialTier(person) * .0005) : .001;
+    if (!person.healthConditions.some(condition => condition.id === "injury") && chance(state, injuryChance)) addHealthCondition(state, person, "injury", int(state, 1, 3), int(state, 1, 4), events, "Lao thương", person.currentActivityId ? "activity" : "accident");
   }
 }
 function processMarriages(state: GameState, events: DomainEvent[]): void {
@@ -286,6 +466,15 @@ function processDeaths(state: GameState, events: DomainEvent[]): void {
     const probability = (effectiveYears < 55 ? 0.0001 : Math.min(0.12, 0.0005 + ((effectiveYears - 55) ** 2) / 30000 + sickness / 1200)) * cultivationLongevity * RANK_POWER[character.martialRank][0] * familyMartialAura(state).death * (1 - researchLevel(state, "wellness") * .01 - vocationalLevel(state, "wellness") * .01) / projectMultiplier(state, "clinic") * (supplyActive(state, "medicine") ? .6 : 1);
     if (!chance(state, probability)) continue;
     character.status = "dead"; character.identity.deathMonth = state.clock.totalMonths;
+    if (character.pregnancy) {
+      events.push(event(state, "PREGNANCY_ENDED", { motherId: character.id, fatherId: character.pregnancy.fatherId, reason: "mother_died" }));
+      delete character.pregnancy;
+    }
+    if (character.currentActivityId) {
+      const activity = state.activities[character.currentActivityId];
+      if (activity?.status === "active") { activity.status = "failed"; clearActivityParticipants(state, activity); events.push(event(state, "ACTIVITY_FAILED", { activityId: activity.id, activityType: activity.type, reason: "participant_died" })); }
+      delete character.currentActivityId;
+    }
     invalidateFamilyEffects(state);
     const transferable = Math.max(0, character.contributionPoints - character.educationGrantPoints);
     const family = state.families[FAMILY_ID]; const inherited = transferable * 0.5; family.contributionTreasury += transferable * 0.5;
@@ -296,8 +485,9 @@ function processDeaths(state: GameState, events: DomainEvent[]): void {
     for (const spouse of activeSpouses(state, character)) { spouse.spouseIds = spouse.spouseIds.filter(id => id !== character.id); syncPrimarySpouse(spouse); }
     character.spouseIds = []; syncPrimarySpouse(character);
     for (const marriage of state.marriages) if (!marriage.endedAtMonth && marriage.spouseIds.includes(character.id)) marriage.endedAtMonth = state.clock.totalMonths;
-    history(state, "death", `${nameOf(character)} qua đời`, `${nameOf(character)} qua đời, hưởng thọ ${years} tuổi.`, [character.id], 4);
-    events.push(event(state, "CHARACTER_DIED", { characterId: character.id, age: years }));
+    const cause = sickness > 0 ? "thương bệnh" : "tuổi thọ";
+    history(state, "death", `${nameOf(character)} qua đời`, `${nameOf(character)} qua đời vì ${cause}, hưởng thọ ${years} tuổi.`, [character.id], 4);
+    events.push(event(state, "CHARACTER_DIED", { characterId: character.id, age: years, cause, healthBurden: sickness }));
   }
 }
 function selectLeadership(state: GameState): { leader: CharacterState; coLeader?: CharacterState } | undefined {
@@ -913,7 +1103,8 @@ function farmYield(health: number): number {
 }
 function farmYieldFor(state: GameState, farmer: CharacterState): number {
   const family = state.families[FAMILY_ID];
-  return Math.round(farmYield(farmer.attributes.health) * policyMultiplier(state, "survival") * projectMultiplier(state, "farmland") * RANK_POWER[farmer.martialRank][1] * familyMartialAura(state).farm * (supplyActive(state, "farm_tools") ? 1.15 : 1) * (1 + stewardManagementBonus(state)) * (1 + expertiseLevel(state, "agriculture") * .015) * researchMultiplier(state, "agriculture") * (1 + family.branchEstates * .08));
+  const healthMultiplier = Math.max(.25, 1 - conditionBurden(farmer) * .12 - (farmer.pregnancy ? .15 : 0));
+  return Math.round(farmYield(farmer.attributes.health) * healthMultiplier * policyMultiplier(state, "survival") * projectMultiplier(state, "farmland") * RANK_POWER[farmer.martialRank][1] * familyMartialAura(state).farm * (supplyActive(state, "farm_tools") ? 1.15 : 1) * (1 + stewardManagementBonus(state)) * (1 + expertiseLevel(state, "agriculture") * .015) * researchMultiplier(state, "agriculture") * (1 + family.branchEstates * .08));
 }
 function requiredMonthlyFoodOutput(state: GameState): number {
   const family = state.families[FAMILY_ID]; const demand = monthlyFoodDemand(state);
@@ -1318,7 +1509,7 @@ function adultStudyMultiplier(state: GameState, student: CharacterState): number
 function processFood(state: GameState, events: DomainEvent[]): void {
   const family = state.families[FAMILY_ID];
   const demand = monthlyFoodDemand(state);
-  const farmers = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.occupation === "farmer" && !person.martialTrainingArtId && !person.bodyTraining && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
+  const farmers = Object.values(state.characters).filter(person => person.status === "alive" && !person.currentActivityId && !isPlayerControlled(state, person.id) && person.occupation === "farmer" && !person.martialTrainingArtId && !person.bodyTraining && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
   for (const farmer of farmers) {
     const yieldAmount = farmYieldFor(state, farmer);
     family.food += yieldAmount;
@@ -1332,7 +1523,7 @@ function processFood(state: GameState, events: DomainEvent[]): void {
   if (family.food < threshold) {
     const commerceDiscount = expertiseLevel(state, "commerce") * .0025;
     const agricultureMilestoneDiscount = expertiseLevel(state, "agriculture") >= 10 ? .05 : 0;
-    const unitPrice = FOOD_MARKET_PRICE * (1 - stewardManagementBonus(state)) * (1 - commerceDiscount - agricultureMilestoneDiscount - researchLevel(state, "agriculture") * .01); const wanted = target - family.food; const affordable = Math.floor(family.treasury / unitPrice); const amount = Math.min(wanted, affordable);
+    const unitPrice = (family.economy?.market.foodPrice ?? FOOD_MARKET_PRICE) * (1 - stewardManagementBonus(state)) * (1 - commerceDiscount - agricultureMilestoneDiscount - researchLevel(state, "agriculture") * .01); const wanted = target - family.food; const affordable = Math.floor(family.treasury / unitPrice); const amount = Math.min(wanted, affordable);
     if (amount > 0) { family.food += amount; family.treasury = Number((family.treasury - amount * unitPrice).toFixed(2)); events.push(event(state, "FOOD_MARKET_PURCHASED", { amount, cost: amount * unitPrice, target })); }
     if (amount < wanted) events.push(event(state, "FOOD_SHORTAGE", { missing: wanted - amount }));
   }
@@ -1341,19 +1532,252 @@ function processAutomaticTrading(state: GameState, events: DomainEvent[]): void 
   const family = state.families[FAMILY_ID];
   const reserveThreshold = annualFoodReserve(state);
   const marketCapacity = Math.floor(24 + livingPopulation(state) + family.projects.caravan * 8 + family.reputation * .1 + family.branchEstates * 12);
-  const traders = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.occupation === "trader" && !person.martialTrainingArtId && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
+  const traders = Object.values(state.characters).filter(person => person.status === "alive" && !person.currentActivityId && !isPlayerControlled(state, person.id) && person.occupation === "trader" && !person.martialTrainingArtId && !person.martialRetreat && !person.martialSearch && !person.martialJourney);
   let remainingMarketCapacity = marketCapacity;
   for (const trader of traders) {
-    const multiplier = (1 + attributeBonus(trader.attributes.intelligence)) * policyMultiplier(state, "prosperity") * projectMultiplier(state, "caravan") * (1 + stewardManagementBonus(state)) * (1 + expertiseLevel(state, "commerce") * .01);
+    const multiplier = (1 + attributeBonus(trader.attributes.intelligence)) * Math.max(.3, 1 - conditionBurden(trader) * .1) * policyMultiplier(state, "prosperity") * projectMultiplier(state, "caravan") * (1 + stewardManagementBonus(state)) * (1 + expertiseLevel(state, "commerce") * .01);
     const amount = Math.min(family.food - reserveThreshold, remainingMarketCapacity);
     if (amount <= 0) continue;
     family.food -= amount;
     remainingMarketCapacity -= amount;
-    const revenue = Number((amount * FOOD_BASE_PRICE * multiplier).toFixed(2));
+    const revenue = Number((amount * (family.economy?.market.foodPrice ?? FOOD_MARKET_PRICE) * (FOOD_BASE_PRICE / FOOD_MARKET_PRICE) * multiplier).toFixed(2));
     family.treasury += revenue;
     grantContribution(state, trader, Math.floor(revenue));
     const expertiseXp = grantFamilyExpertise(state, events, "commerce", Math.min(10, 1 + Math.log2(Math.max(1, revenue / FOOD_BASE_PRICE))));
     events.push(event(state, "FOOD_SOLD", { characterId: trader.id, amount, revenue, multiplier, marketCapacity, automatic: true, expertiseId: "commerce", expertiseXp }));
+  }
+}
+
+function economyOf(state: GameState) {
+  return state.families[FAMILY_ID].economy ??= {
+    market: { foodPrice: FOOD_MARKET_PRICE, volatility: 0, lastUpdatedMonth: state.clock.totalMonths },
+    monthlyIncome: 0, monthlyExpenses: 0, outsideIncome: 0, accruedOutsideIncome: 0, bankrupt: false, bankruptcyCount: 0, lastSettlementMonth: state.clock.totalMonths,
+  };
+}
+
+function updateMarket(state: GameState, events: DomainEvent[]): void {
+  const economy = economyOf(state);
+  const previous = economy.market.foodPrice;
+  const seasonal = [1.05, 1.02, .98, .94, .92, .95, 1, 1.04, 1.08, 1.12, 1.1, 1.07][state.clock.month - 1] ?? 1;
+  const shock = (next(state) - .5) * .12;
+  const target = FOOD_MARKET_PRICE * seasonal * (1 + shock);
+  economy.market.foodPrice = round2(Math.max(2.1, Math.min(6.5, previous * .65 + target * .35)));
+  economy.market.volatility = round2(Math.abs(economy.market.foodPrice - previous) / Math.max(.01, previous));
+  economy.market.lastUpdatedMonth = state.clock.totalMonths;
+  events.push(event(state, "MARKET_PRICE_UPDATED", { resource: "food", previous, price: economy.market.foodPrice, volatility: economy.market.volatility }));
+}
+
+function settleEconomy(state: GameState, events: DomainEvent[], treasuryAtStart: number): void {
+  const family = state.families[FAMILY_ID]; const economy = economyOf(state);
+  const maintenance = round2(Object.values(family.projects).reduce((sum, level) => sum + level, 0) * .08 + family.branchEstates * .5);
+  const paidMaintenance = Math.min(family.treasury, maintenance);
+  family.treasury = round2(family.treasury - paidMaintenance);
+  const operatingChange = round2(family.treasury + paidMaintenance - treasuryAtStart);
+  economy.monthlyIncome = round2(Math.max(0, operatingChange));
+  economy.monthlyExpenses = round2(Math.max(0, -operatingChange) + paidMaintenance);
+  economy.lastSettlementMonth = state.clock.totalMonths;
+  const insolvent = family.treasury <= 0 && (foodMonths(state) < 3 || Object.values(state.characters).some(person => (person.servantEmployment?.unpaidWageMonths ?? 0) > 0));
+  if (insolvent && !economy.bankrupt) {
+    economy.bankrupt = true; economy.bankruptcyCount += 1;
+    family.reputation = Math.max(0, family.reputation - 5); family.influence = Math.max(0, family.influence - 2);
+    events.push(event(state, "FAMILY_BANKRUPTCY_DECLARED", { treasury: family.treasury, foodMonths: foodMonths(state), bankruptcyCount: economy.bankruptcyCount }));
+    history(state, "major_event", "Gia tộc lâm cảnh phá sản", "Ngân quỹ cạn kiệt, nợ lương và thiếu kho dự phòng khiến uy tín Phạm gia suy giảm.", [], 4);
+  } else if (economy.bankrupt && family.treasury >= safeTreasury(state) * .5 && foodMonths(state) >= 6) {
+    economy.bankrupt = false;
+    events.push(event(state, "FAMILY_BANKRUPTCY_RECOVERED", { treasury: family.treasury, foodMonths: foodMonths(state) }));
+  }
+  economy.outsideIncome = round2(economy.accruedOutsideIncome ?? 0);
+  events.push(event(state, "ECONOMY_MONTH_SETTLED", { income: economy.monthlyIncome, expenses: economy.monthlyExpenses, outsideIncome: economy.outsideIncome, treasury: family.treasury, bankrupt: economy.bankrupt }));
+  economy.accruedOutsideIncome = 0;
+}
+
+function availableForActivity(state: GameState, person: CharacterState | undefined, currentActivityId?: ActivityInstanceId): person is CharacterState {
+  return Boolean(person && person.status === "alive" && (!person.currentActivityId || person.currentActivityId === currentActivityId) && !person.martialJourney && !person.martialRetreat && !person.cultivation?.breakthrough && !isPlayerControlled(state, person.id));
+}
+
+function clearActivityParticipants(state: GameState, activity: ActivityInstance): void {
+  for (const id of activity.participantIds) if (state.characters[id]?.currentActivityId === activity.id) delete state.characters[id].currentActivityId;
+}
+
+function queuePendingEvent(state: GameState, definitionId: string, title: string, description: string, choices: EventChoice[], context: Record<string, unknown> = {}): void {
+  const id = `pending-${state.clock.totalMonths}-${state.events.pendingEvents.length}-${state.rng.cursor}`;
+  state.events.pendingEvents.push({ id, definitionId, title, description, createdAtMonth: state.clock.totalMonths, choices, context });
+  state.events.occurrenceCounts[definitionId] = (state.events.occurrenceCounts[definitionId] ?? 0) + 1;
+}
+
+function applyEffect(state: GameState, effect: EffectDefinition, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID];
+  if (effect.type === "CHANGE_RESOURCE") {
+    if (effect.resource === "contribution") family.contributionTreasury = Math.max(0, round2(family.contributionTreasury + effect.amount));
+    else if (effect.resource === "reputation" || effect.resource === "prestige") family[effect.resource] = Math.max(0, round2(family[effect.resource] + effect.amount));
+    else family[effect.resource] = Math.max(0, round2(family[effect.resource] + effect.amount));
+  } else if (effect.type === "CHANGE_REPUTATION") family.reputation = Math.max(0, round2(family.reputation + effect.amount));
+  else if (effect.type === "CHANGE_CHARACTER_ATTRIBUTE") {
+    const person = state.characters[effect.characterId];
+    if (person?.status === "alive") person.attributes[effect.attribute] = Math.max(0, round2(person.attributes[effect.attribute] + effect.amount));
+  } else if (effect.type === "HEAL_CHARACTER") {
+    const person = state.characters[effect.characterId];
+    if (person) for (const condition of person.healthConditions) { condition.severity = Math.max(0, condition.severity - effect.amount); condition.remainingMonths = Math.max(0, condition.remainingMonths - effect.amount); }
+  } else if (effect.type === "INJURE_CHARACTER") {
+    const person = state.characters[effect.characterId];
+    if (person?.status === "alive") addHealthCondition(state, person, "injury", effect.severity, Math.max(1, effect.severity), events, effect.name ?? "Thương tích", "activity");
+  } else if (effect.type === "SET_FLAG") {
+    if (effect.scope === "character" && effect.characterId && state.characters[effect.characterId]) state.characters[effect.characterId].flags[effect.key] = effect.value;
+    else family.flags[effect.key] = effect.value;
+  }
+  events.push(event(state, "EFFECT_APPLIED", { effectType: effect.type, effect }));
+}
+
+function processActivities(state: GameState, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID]; const economy = economyOf(state);
+  for (const activity of Object.values(state.activities)) {
+    if (activity.status !== "active") continue;
+    if (activity.participantIds.some(id => !availableForActivity(state, state.characters[id], activity.id))) {
+      activity.status = "failed"; clearActivityParticipants(state, activity);
+      events.push(event(state, "ACTIVITY_FAILED", { activityId: activity.id, activityType: activity.type, reason: "participant_unavailable" }));
+      continue;
+    }
+    const duration = Math.max(1, activity.expectedCompletionMonth - activity.startedAtMonth);
+    activity.progress = Math.min(1, activity.progress + 1 / duration);
+    if (state.clock.totalMonths < activity.expectedCompletionMonth) {
+      events.push(event(state, "ACTIVITY_PROGRESS", { activityId: activity.id, activityType: activity.type, progress: activity.progress }));
+      continue;
+    }
+    const participants = activity.participantIds.map(id => state.characters[id]!).filter(Boolean);
+    if (activity.type === "escort_caravan") {
+      const power = participants.reduce((sum, person) => sum + person.skills.martialArts + person.attributes.health * .25, 0);
+      const successChance = power >= 1_000 ? 1 : Math.min(.95, .55 + power / 500 + activity.investment / 500);
+      if (chance(state, successChance)) {
+        const revenue = round2(25 + family.projects.caravan * 8 + power * .12 + activity.investment * .5);
+        family.treasury = round2(family.treasury + revenue); family.reputation = round2(family.reputation + 2); economy.accruedOutsideIncome = round2((economy.accruedOutsideIncome ?? 0) + revenue);
+        activity.status = "completed";
+        if (chance(state, .12)) family.information = round2(family.information + 2);
+        events.push(event(state, "ESCORT_COMPLETED", { activityId: activity.id, revenue, reputation: 2, successChance }));
+      } else {
+        activity.status = "failed";
+        const injured = participants.sort((a, b) => a.attributes.health - b.attributes.health)[0];
+        if (injured) addHealthCondition(state, injured, "injury", 2, 3, events, "Thương tích khi hộ tống", "activity");
+        events.push(event(state, "ESCORT_FAILED", { activityId: activity.id, successChance, injuredId: injured?.id }));
+      }
+    } else if (activity.type === "investigate") {
+      const skill = participants.reduce((sum, person) => sum + person.skills.investigation + person.attributes.intelligence * .25, 0);
+      const successChance = Math.min(.95, .4 + skill / 250 + activity.investment / 300);
+      const success = chance(state, successChance);
+      family.information = round2(family.information + (success ? 3 : 1)); activity.status = success ? "completed" : "failed";
+      events.push(event(state, success ? "INVESTIGATION_COMPLETED" : "INVESTIGATION_FAILED", { activityId: activity.id, target: activity.context.target, information: success ? 3 : 1, successChance }));
+    } else {
+      const specialty = (activity.context.specialty as OutsiderSpecialty | undefined) ?? "merchant";
+      if (livingPopulation(state) >= housingCapacity(state)) {
+        activity.status = "failed"; family.treasury = round2(family.treasury + activity.investment * .5);
+        events.push(event(state, "OUTSIDER_HIRE_FAILED", { activityId: activity.id, reason: "housing_full", refund: activity.investment * .5 }));
+      } else {
+        const focus = specialty === "merchant" ? "trade" : specialty === "martial_trainer" ? "martial" : "education";
+        const outsider = createServant(state, Math.max(1, Math.min(10, Math.ceil(activity.investment / 10))), focus);
+        if (specialty === "detective") outsider.skills.investigation += 20;
+        if (specialty === "guide") { outsider.skills.investigation += 10; outsider.attributes.health += 10; }
+        if (specialty === "martial_trainer") outsider.skills.martialArts += 20;
+        state.characters[outsider.id] = outsider; activity.status = "completed";
+        events.push(event(state, "OUTSIDER_HIRED", { activityId: activity.id, characterId: outsider.id, specialty, reliability: round2(.55 + outsider.attributes.loyalty / 200) }));
+      }
+    }
+    activity.progress = 1; clearActivityParticipants(state, activity);
+  }
+}
+
+function processGeneralEvents(state: GameState, events: DomainEvent[]): void {
+  if (state.events.pendingEvents.length >= 3) return;
+  const family = state.families[FAMILY_ID];
+  if (foodMonths(state) < 3 && !state.events.pendingEvents.some(item => item.definitionId === "food_relief") && (state.events.cooldownUntil.food_relief ?? 0) <= state.clock.totalMonths) {
+    state.events.cooldownUntil.food_relief = state.clock.totalMonths + 12;
+    queuePendingEvent(state, "food_relief", "Dân đói xin cứu tế", "Kho lương đang cạn, một nhóm tá điền xin gia tộc mở kho cứu tế.", [
+      { id: "relieve", label: "Mở kho cứu tế", description: "Mất lương thực nhưng giữ lòng người.", effects: [{ type: "CHANGE_RESOURCE", resource: "food", amount: family.food > 0 ? -Math.min(20, family.food) : 0 }, { type: "CHANGE_REPUTATION", amount: 4 }] },
+      { id: "refuse", label: "Từ chối", description: "Giữ kho nhưng tổn hại danh tiếng.", effects: [{ type: "CHANGE_REPUTATION", amount: -3 }] },
+    ]);
+    events.push(event(state, "PENDING_EVENT_QUEUED", { definitionId: "food_relief" }));
+  } else if (!state.events.pendingEvents.some(item => item.definitionId === "travelling_healer") && chance(state, .006) && (state.events.cooldownUntil.travelling_healer ?? 0) <= state.clock.totalMonths) {
+    state.events.cooldownUntil.travelling_healer = state.clock.totalMonths + 18;
+    const patient = Object.values(state.characters).find(person => person.status === "alive" && person.healthConditions.length > 0);
+    queuePendingEvent(state, "travelling_healer", "Du y ghé thăm", "Một du y đề nghị chữa thương bệnh cho gia tộc với giá mười tiền.", patient ? [
+      { id: "hire", label: "Mời chữa trị", description: "Trả tiền để giảm thương bệnh.", effects: [{ type: "CHANGE_RESOURCE", resource: "treasury", amount: -10 }, { type: "HEAL_CHARACTER", characterId: patient.id, amount: 2 }] },
+      { id: "decline", label: "Khước từ", description: "Không thay đổi.", effects: [] },
+    ] : [{ id: "buy", label: "Mua thuốc dự phòng", description: "Đổi tiền lấy dược liệu.", effects: [{ type: "CHANGE_RESOURCE", resource: "treasury", amount: -8 }, { type: "CHANGE_RESOURCE", resource: "medicine", amount: 3 }] }, { id: "decline", label: "Khước từ", description: "Không thay đổi.", effects: [] }]);
+    events.push(event(state, "PENDING_EVENT_QUEUED", { definitionId: "travelling_healer" }));
+  }
+  processEventDirector(state, events);
+}
+
+function processEventDirector(state: GameState, events: DomainEvent[]): void {
+  if (state.events.pendingEvents.length >= 3) return;
+  const family = state.families[FAMILY_ID]; const director = family.eventDirector ??= { threatClock: 0, opportunityClock: 0, lastRequestMonth: -24, requestMomentum: 0 };
+  const rival = family.rivalClan ??= { name: "Trần gia", pressure: 0, lastChallengeMonth: -120, relation: 0, victories: 0, concessions: 0, grudges: 0 };
+  director.threatClock += family.origin === "balanced" ? 1 : hasDoctrine(family, "survival_first") ? 1 : 2;
+  director.opportunityClock += hasDoctrine(family, "profit_seeking") ? 2 : 1;
+  director.requestMomentum = (director.requestMomentum ?? 0) + (hasDoctrine(family, "scholar_gentry") || hasDoctrine(family, "martial_supremacy") || hasDoctrine(family, "merciful_house") ? 1 : 0);
+  const pressure = family.rivalClan?.pressure ?? 0;
+  if (family.origin === "merchant_debt" && (state.events.cooldownUntil.debt_collector ?? 0) <= state.clock.totalMonths && director.threatClock >= 10) {
+    director.threatClock = 0; state.events.cooldownUntil.debt_collector = state.clock.totalMonths + 14;
+    queuePendingEvent(state, "debt_collector", "Chủ nợ tới cửa", "Món nợ cũ của thương gia kéo người đòi nợ tới Nam Sơn.", [
+      { id: "pay", label: "Trả một phần nợ", description: "Mất tiền, giảm áp lực và giữ uy tín.", effects: [{ type: "CHANGE_RESOURCE", resource: "treasury", amount: -35 }, { type: "CHANGE_REPUTATION", amount: 2 }, { type: "SET_FLAG", scope: "family", key: "debt_paid", value: true }] },
+      { id: "delay", label: "Khất nợ", description: "Giữ tiền nhưng danh tiếng xấu đi.", effects: [{ type: "CHANGE_REPUTATION", amount: -4 }] },
+    ], { origin: family.origin });
+    events.push(event(state, "PENDING_EVENT_QUEUED", { definitionId: "debt_collector" }));
+  } else if ((family.origin === "fallen_martial_hall" || pressure >= 20 || (hasDoctrine(family, "martial_supremacy") && pressure >= 12)) && (state.events.cooldownUntil.rival_challenge ?? 0) <= state.clock.totalMonths && director.threatClock >= 12) {
+    director.threatClock = 0; state.events.cooldownUntil.rival_challenge = state.clock.totalMonths + 18;
+    const fighter = Object.values(state.characters).filter(person => person.status === "alive").sort((a, b) => b.skills.martialArts - a.skills.martialArts)[0];
+    queuePendingEvent(state, "rival_challenge", `${family.rivalClan?.name ?? "Đối thủ"} gửi chiến thư`, "Đối thủ cũ muốn ép Phạm gia nhận thua trước mặt dân địa phương.", fighter ? [
+      { id: "duel", label: "Nhận lời tỷ võ", description: "Cử võ giả ra mặt, được danh tiếng nhưng có thể bị thương.", effects: [{ type: "CHANGE_REPUTATION", amount: 5 }, { type: "INJURE_CHARACTER", characterId: fighter.id, severity: 1, name: "Tỷ võ thương" }] },
+      { id: "gift", label: "Dâng lễ giảng hòa", description: "Mất tiền, giảm rủi ro trước mắt.", effects: [{ type: "CHANGE_RESOURCE", resource: "treasury", amount: -25 }, { type: "CHANGE_REPUTATION", amount: -1 }] },
+    ] : [{ id: "yield", label: "Nhẫn nhịn", description: "Không có võ giả đứng ra.", effects: [{ type: "CHANGE_REPUTATION", amount: -4 }] }], { rival: family.rivalClan?.name });
+    events.push(event(state, "PENDING_EVENT_QUEUED", { definitionId: "rival_challenge" }));
+  } else if (family.origin === "healer_lineage" && (state.events.cooldownUntil.local_fever ?? 0) <= state.clock.totalMonths && director.threatClock >= 16) {
+    director.threatClock = 0; state.events.cooldownUntil.local_fever = state.clock.totalMonths + 24;
+    queuePendingEvent(state, "local_fever", "Dân làng phát sốt", "Một đợt sốt lan quanh Nam Sơn, danh tiếng y mạch bị thử thách.", [
+      { id: "treat", label: "Mở dược phòng", description: "Tốn thuốc để cứu người và tăng danh tiếng.", effects: [{ type: "CHANGE_RESOURCE", resource: "medicine", amount: -4 }, { type: "CHANGE_REPUTATION", amount: 6 }] },
+      { id: "reserve", label: "Giữ thuốc cho gia tộc", description: "An toàn nội bộ nhưng mất lòng dân.", effects: [{ type: "CHANGE_REPUTATION", amount: -3 }] },
+    ], { origin: family.origin });
+    events.push(event(state, "PENDING_EVENT_QUEUED", { definitionId: "local_fever" }));
+  } else if (director.opportunityClock + (director.requestMomentum ?? 0) >= 18 && state.clock.totalMonths - director.lastRequestMonth >= 18) {
+    const preferred = hasDoctrine(family, "profit_seeking") ? "wealth" : hasDoctrine(family, "scholar_gentry") ? "scholarship" : hasDoctrine(family, "martial_supremacy") ? "martial_glory" : hasDoctrine(family, "merciful_house") ? "healing" : undefined;
+    const candidate = Object.values(state.characters).filter(person => person.status === "alive" && person.householdRole === "clan_member" && age(person, state.clock.totalMonths) >= 14 && person.personalRequest?.status !== "pending").sort((a, b) => ((b.ambition === preferred ? 20 : 0) + (b.stress ?? 0) - b.attributes.loyalty * .05) - ((a.ambition === preferred ? 20 : 0) + (a.stress ?? 0) - a.attributes.loyalty * .05))[0];
+    if (!candidate) return;
+    director.opportunityClock = 0; director.requestMomentum = 0; director.lastRequestMonth = state.clock.totalMonths;
+    const ambition = candidate.ambition ?? "family";
+    const supported = Number(candidate.metadata.requestSupportCount ?? 0);
+    const step = supported + 1;
+    candidate.personalRequest = { id: `request-${state.clock.totalMonths}-${candidate.id}`, ambition, chain: `${candidate.id}-${ambition}`, step, title: requestTitle(ambition, step), description: requestDescription(candidate, ambition, step), createdAtMonth: state.clock.totalMonths, expiresAtMonth: state.clock.totalMonths + 12, status: "pending" };
+    events.push(event(state, "CHARACTER_REQUEST_CREATED", { characterId: candidate.id, ambition, title: candidate.personalRequest.title }));
+  }
+}
+
+function requestTitle(ambition: CharacterAmbition, step = 1): string {
+  const title = ({ security: "Xin được giữ việc an ổn", wealth: "Muốn theo thương đội", martial_glory: "Xin dốc sức luyện võ", scholarship: "Muốn vào học viện", healing: "Xin học y thuật", wanderlust: "Muốn đi xa mở mắt", immortality: "Mong tìm tiên duyên", family: "Xin lo việc trong nhà" } as const)[ambition];
+  return step > 1 ? `Bước ${step}: ${title}` : title;
+}
+
+function requestDescription(person: CharacterState, ambition: CharacterAmbition, step = 1): string {
+  return `${nameOf(person)} bộc lộ chí hướng${step > 1 ? ` lần thứ ${step}` : ""}: ${requestTitle(ambition).toLowerCase()}.`;
+}
+
+function processCharacterRequests(state: GameState, events: DomainEvent[]): void {
+  for (const person of Object.values(state.characters)) {
+    const request = person.personalRequest;
+    if (!request || request.status !== "pending" || request.expiresAtMonth > state.clock.totalMonths) continue;
+    request.status = "expired"; person.stress = Math.min(100, (person.stress ?? 0) + 8); person.attributes.loyalty = Math.max(0, person.attributes.loyalty - 3);
+    events.push(event(state, "CHARACTER_REQUEST_EXPIRED", { characterId: person.id, ambition: request.ambition }));
+  }
+}
+
+function processLegacyObjective(state: GameState, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID];
+  const legacy = calculateLegacyScore(state);
+  family.legacyScore = legacy.score;
+  if (legacy.completed && !family.flags[`objective_${legacy.objective}_completed`]) {
+    family.flags[`objective_${legacy.objective}_completed`] = true;
+    history(state, "major_event", `Hoàn thành ${LEGACY_OBJECTIVES[legacy.objective].name}`, `Phạm gia hoàn thành mục tiêu truyền thừa với ${legacy.score} điểm legacy.`, [], 5);
+    events.push(event(state, "LEGACY_OBJECTIVE_COMPLETED", { objective: legacy.objective, score: legacy.score }));
+    if (legacy.objective !== "survive_century") {
+      state.gameOver = { reason: "legacy_victory", month: state.clock.totalMonths, objective: legacy.objective, score: legacy.score };
+    }
   }
 }
 
@@ -1642,7 +2066,8 @@ function assignAutonomousCultivationDuties(state: GameState, events: DomainEvent
     const changedAt = Number(person.metadata.autonomousCultivationDutySinceMonth);
     const urgentRecovery = supplyCrisis && (duty === "spirit_farming" || duty === "sect_service");
     const urgentConcealment = concealing && (duty === "conceal" || duty === "teach");
-    if (Number.isFinite(changedAt) && state.clock.totalMonths - changedAt < 6 && !urgentRecovery && !urgentConcealment) continue;
+    const minimumCommitment = urgentRecovery || urgentConcealment ? 9 : 24;
+    if (Number.isFinite(changedAt) && state.clock.totalMonths - changedAt < minimumCommitment) continue;
     cultivation.duty = duty; changed.push(id);
     person.metadata.autonomousCultivationDutySinceMonth = state.clock.totalMonths;
     events.push(event(state, "CULTIVATION_DUTY_CHANGED", { characterId: id, duty, autonomous: true }));
@@ -2182,17 +2607,19 @@ function needsAutonomyReplan(state: GameState, events: DomainEvent[], monthEvent
 
 function resolveOneMonth(state: GameState, events: DomainEvent[]): void {
   const monthEventStart = events.length;
+  const treasuryAtStart = state.families[FAMILY_ID].treasury;
   state.clock.totalMonths += 1; state.clock.month = ((state.clock.totalMonths % 12) + 1); state.clock.year = YEAR_ZERO + Math.floor(state.clock.totalMonths / 12);
   // Derived effects are cached by object identity.  A command boundary creates
   // a new state object, while a long advance does not, so clear them once per
   // month to keep long and chunked advances mechanically identical.
   invalidateFamilyEffects(state);
   events.push(event(state, "MONTH_ADVANCED", { year: state.clock.year, month: state.clock.month }));
-  processMarriages(state, events); processBirths(state, events); processDeaths(state, events); reconcilePerspective(state, events); processSuccession(state, events); processMartialBloodlineUpbringing(state); processComingOfAge(state, events); processLeadershipBenefits(state, events); processServantCitizenship(state, events); processServantWages(state, events);
+  processMarriages(state, events); processPregnancies(state, events); processHealth(state, events); processDeaths(state, events); reconcilePerspective(state, events); processSuccession(state, events); processMartialBloodlineUpbringing(state); processComingOfAge(state, events); processLeadershipBenefits(state, events); processServantCitizenship(state, events); processServantWages(state, events);
   if (needsAutonomyReplan(state, events, monthEventStart)) { syncStewards(state, events); reviewAutonomousStrategy(state, events, true); processStewardAssignments(state, events); processFullAutonomyDecisions(state, events); }
   investMartialTreasury(state, events); processSpecialistProfessions(state, events); processResearch(state, events);
-  processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
+  updateMarket(state, events); processStewardBenefits(state, events); processFood(state, events); processAutomaticTrading(state, events); processActivities(state, events); processWorkLearning(state, events); processTeaching(state, events); processAnnualWelfare(state, events);
   processImmortalRumors(state, events); processAutonomousImmortalPath(state, events); processCultivationMonth(state, events); processWorld(state, events);
+  processGeneralEvents(state, events); processCharacterRequests(state, events); processLegacyObjective(state, events); settleEconomy(state, events, treasuryAtStart);
   if (state.clock.totalMonths % 12 === 0) recordAnnualSnapshot(state);
   invalidateFamilyEffects(state);
   if (events.length >= 5000) compactAdvanceEvents(events);
@@ -2324,12 +2751,91 @@ function buildAdvanceReports(before: GameState, after: GameState, events: Domain
   return reports;
 }
 
+function startActivity(input: GameState, type: ActivityType, participantIds: CharacterId[], investment = 0, target?: string, specialty?: OutsiderSpecialty): CommandResult {
+  if (!Number.isFinite(investment) || investment < 0 || investment > 500) return fail(input, "INVALID_ACTIVITY_INVESTMENT", "Activity investment must be between 0 and 500.");
+  const uniqueIds = [...new Set(participantIds)];
+  if (!uniqueIds.length || uniqueIds.length !== participantIds.length || uniqueIds.length > 3) return fail(input, "INVALID_ACTIVITY_PARTICIPANTS", "An activity needs one to three unique participants.");
+  const participants = uniqueIds.map(id => input.characters[id]);
+  if (participants.some(person => !availableForActivity(input, person))) return fail(input, "ACTIVITY_PARTICIPANT_UNAVAILABLE", "Every participant must be living and free from another long activity.");
+  if (type === "escort_caravan" && participants.every(person => (person?.skills.martialArts ?? 0) < 20)) return fail(input, "ESCORT_REQUIREMENTS", "Escort needs at least one participant with Martial Arts 20.");
+  if (type === "investigate" && participants.every(person => (person?.skills.investigation ?? 0) < 10)) return fail(input, "INVESTIGATION_REQUIREMENTS", "Investigation needs at least one participant with Investigation 10.");
+  const minimumCost = type === "escort_caravan" ? 10 : type === "investigate" ? 5 : 20;
+  const totalCost = Math.max(minimumCost, round2(investment));
+  if (input.families[FAMILY_ID].treasury < totalCost) return fail(input, "INSUFFICIENT_FUNDS", `This activity requires ${totalCost} money.`);
+  const state = clone(input); const id = activityId(`activity-${state.clock.totalMonths}-${state.rng.cursor}-${Object.keys(state.activities).length}`);
+  const duration = type === "escort_caravan" ? 3 : type === "investigate" ? 2 : 1;
+  const activity: ActivityInstance = { id, type, familyId: FAMILY_ID, participantIds: uniqueIds, startedAtMonth: state.clock.totalMonths, expectedCompletionMonth: state.clock.totalMonths + duration, progress: 0, status: "active", investment: totalCost, context: { ...(target ? { target } : {}), ...(specialty ? { specialty } : {}) } };
+  state.activities[id] = activity; state.families[FAMILY_ID].treasury = round2(state.families[FAMILY_ID].treasury - totalCost);
+  for (const participantId of uniqueIds) { state.characters[participantId].currentActivityId = id; delete state.characters[participantId].martialTrainingArtId; delete state.characters[participantId].bodyTraining; }
+  return succeed(state, [event(state, "ACTIVITY_STARTED", { activityId: id, activityType: type, participantIds: uniqueIds, investment: totalCost, expectedCompletionMonth: activity.expectedCompletionMonth, target, specialty })]);
+}
+
+function assignActivity(input: GameState, id: ActivityInstanceId, participantIds: CharacterId[]): CommandResult {
+  const activity = input.activities[id];
+  if (!activity || activity.status !== "active") return fail(input, "ACTIVITY_NOT_ACTIVE", "Only an active activity can be reassigned.");
+  const uniqueIds = [...new Set(participantIds)];
+  if (!uniqueIds.length || uniqueIds.length !== participantIds.length || uniqueIds.length > 3) return fail(input, "INVALID_ACTIVITY_PARTICIPANTS", "An activity needs one to three unique participants.");
+  if (uniqueIds.some(characterIdValue => !availableForActivity(input, input.characters[characterIdValue], id))) return fail(input, "ACTIVITY_PARTICIPANT_UNAVAILABLE", "Every participant must be living and free from another long activity.");
+  if (activity.type === "escort_caravan" && uniqueIds.every(characterIdValue => input.characters[characterIdValue].skills.martialArts < 20)) return fail(input, "ESCORT_REQUIREMENTS", "Escort needs at least one participant with Martial Arts 20.");
+  if (activity.type === "investigate" && uniqueIds.every(characterIdValue => input.characters[characterIdValue].skills.investigation < 10)) return fail(input, "INVESTIGATION_REQUIREMENTS", "Investigation needs at least one participant with Investigation 10.");
+  const state = clone(input); const nextActivity = state.activities[id]; clearActivityParticipants(state, nextActivity); nextActivity.participantIds = uniqueIds;
+  for (const characterIdValue of uniqueIds) state.characters[characterIdValue].currentActivityId = id;
+  return succeed(state, [event(state, "ACTIVITY_ASSIGNED", { activityId: id, participantIds: uniqueIds })]);
+}
+
+function cancelActivity(input: GameState, id: ActivityInstanceId): CommandResult {
+  const activity = input.activities[id];
+  if (!activity || activity.status !== "active") return fail(input, "ACTIVITY_NOT_ACTIVE", "Only an active activity can be cancelled.");
+  const state = clone(input); const nextActivity = state.activities[id]; nextActivity.status = "cancelled"; clearActivityParticipants(state, nextActivity);
+  const refund = round2(nextActivity.investment * Math.max(0, .5 - nextActivity.progress * .5));
+  state.families[FAMILY_ID].treasury = round2(state.families[FAMILY_ID].treasury + refund);
+  return succeed(state, [event(state, "ACTIVITY_CANCELLED", { activityId: id, activityType: nextActivity.type, refund, progress: nextActivity.progress })]);
+}
+
+function resolvePendingEvent(input: GameState, eventId: string, choiceId: string): CommandResult {
+  const pending = input.events.pendingEvents.find(item => item.id === eventId);
+  const choice = pending?.choices.find(item => item.id === choiceId);
+  if (!pending || !choice) return fail(input, "INVALID_EVENT_CHOICE", "The pending event or choice does not exist.");
+  const treasuryCost = -choice.effects.filter((effect): effect is Extract<EffectDefinition, { type: "CHANGE_RESOURCE" }> => effect.type === "CHANGE_RESOURCE" && effect.resource === "treasury").reduce((sum, effect) => sum + Math.min(0, effect.amount), 0);
+  if (input.families[FAMILY_ID].treasury < treasuryCost) return fail(input, "INSUFFICIENT_FUNDS", "The family cannot afford this event choice.");
+  const state = clone(input); const nextPending = state.events.pendingEvents.find(item => item.id === eventId)!; const emittedEvents: DomainEvent[] = [];
+  for (const effect of nextPending.choices.find(item => item.id === choiceId)!.effects) applyEffect(state, effect, emittedEvents);
+  applyPersistentEventOutcome(state, nextPending.definitionId, choiceId, emittedEvents);
+  state.events.pendingEvents = state.events.pendingEvents.filter(item => item.id !== eventId);
+  emittedEvents.push(event(state, "PENDING_EVENT_RESOLVED", { eventId, definitionId: nextPending.definitionId, choiceId }));
+  history(state, "major_event", nextPending.title, `${nextPending.description} Gia tộc chọn: ${choice.label}.`, [], 2);
+  return succeed(state, emittedEvents);
+}
+
+function applyPersistentEventOutcome(state: GameState, definitionId: string, choiceId: string, events: DomainEvent[]): void {
+  const family = state.families[FAMILY_ID];
+  const rival = family.rivalClan ??= { name: "Trần gia", pressure: 0, lastChallengeMonth: -120, relation: 0, victories: 0, concessions: 0, grudges: 0 };
+  rival.relation ??= 0; rival.victories ??= 0; rival.concessions ??= 0; rival.grudges ??= 0;
+  if (definitionId === "debt_collector") {
+    if (choiceId === "pay") { rival.pressure = Math.max(0, rival.pressure - 8); rival.relation += 2; family.economy!.bankruptcyCount = Math.max(0, family.economy!.bankruptcyCount - 1); }
+    else { rival.pressure += 8; rival.relation -= 4; rival.grudges += 1; }
+  } else if (definitionId === "rival_challenge") {
+    rival.lastChallengeMonth = state.clock.totalMonths;
+    if (choiceId === "duel") { rival.pressure = Math.max(0, rival.pressure - 7); rival.relation -= 2; rival.victories += 1; family.prestige += hasDoctrine(family, "martial_supremacy") ? 5 : 2; }
+    else if (choiceId === "gift") { rival.pressure = Math.max(0, rival.pressure - 4); rival.relation += 1; rival.concessions += 1; }
+    else { rival.pressure += hasDoctrine(family, "honor_bound") ? 10 : 6; rival.relation -= 3; rival.grudges += 1; }
+  } else if (definitionId === "local_fever") {
+    if (choiceId === "treat") { family.morality = Math.min(100, family.morality + 3); if (hasDoctrine(family, "merciful_house")) { family.reputation += 3; family.medicine += 2; } }
+    else { family.morality = Math.max(0, family.morality - 4); }
+  } else return;
+  events.push(event(state, "PERSISTENT_EVENT_OUTCOME", { definitionId, choiceId, rivalPressure: rival.pressure, rivalRelation: rival.relation }));
+}
+
 export function execute(state: GameState, command: GameCommand): CommandResult {
   if (command.type === "ENTER_CHARACTER") return enterCharacter(state, command.characterId);
   if (command.type === "LEAVE_CHARACTER") return leaveCharacter(state);
   if (command.type === "START_PERSONAL_ACTION") return startPersonalAction(state, command.action, command.targetRegionId);
   if (command.type === "CANCEL_PERSONAL_ACTION") return cancelPersonalAction(state);
   if (command.type === "RESPOND_PERSONAL_EVENT") return respondPersonalEvent(state, command.choiceId);
+  if (command.type === "START_ACTIVITY") return startActivity(state, command.activityType, command.participantIds, command.investment, command.target, command.specialty);
+  if (command.type === "ASSIGN_ACTIVITY") return assignActivity(state, command.activityId, command.participantIds);
+  if (command.type === "CANCEL_ACTIVITY") return cancelActivity(state, command.activityId);
+  if (command.type === "RESOLVE_EVENT") return resolvePendingEvent(state, command.eventId, command.choiceId);
   if (command.type === "ADVANCE_DAYS") return advanceDays(state, command.days);
   if (command.type === "PRACTICE_MARTIAL_ART") return practiceMartialArt(state, command.characterId, command.martialArtId, command.days);
   if (command.type === "START_MARTIAL_BREAKTHROUGH") return startMartialBreakthrough(state, command.characterId);
@@ -2347,6 +2853,10 @@ export function execute(state: GameState, command: GameCommand): CommandResult {
   if (command.type === "SET_STEWARD_AUTOMATION") return setStewardAutomation(state, command.enabled);
   if (command.type === "SET_GOVERNANCE_MODE") return setGovernanceMode(state, command.mode);
   if (command.type === "SET_FAMILY_STRATEGY") return setFamilyStrategy(state, command.strategy);
+  if (command.type === "SET_LEGACY_OBJECTIVE") return setLegacyObjective(state, command.objective);
+  if (command.type === "ADOPT_DOCTRINE") return adoptDoctrine(state, command.doctrine);
+  if (command.type === "DROP_DOCTRINE") return dropDoctrine(state, command.doctrine);
+  if (command.type === "RESPOND_CHARACTER_REQUEST") return respondCharacterRequest(state, command.characterId, command.support);
   if (command.type === "BUILD_FAMILY_PROJECT") return buildFamilyProject(state, command.projectId);
   if (command.type === "SET_RESEARCH_FOCUS") return setResearchFocus(state, command.researchId);
   if (command.type === "BUY_FAMILY_ASSET") return buyFamilyAsset(state, command.assetId);
@@ -3032,6 +3542,53 @@ function setFamilyStrategy(input: GameState, strategy: FamilyStrategy): CommandR
   recordDecision(state, events, "leader", "Đổi chiến lược gia tộc", `Ưu tiên ${strategy}.`);
   return succeed(state, events);
 }
+function setLegacyObjective(input: GameState, objective: LegacyObjectiveId): CommandResult {
+  const state = clone(input); const family = state.families[FAMILY_ID];
+  family.objective = objective; family.flags[`objective_${objective}_completed`] = false;
+  return succeed(state, [event(state, "LEGACY_OBJECTIVE_SET", { objective })]);
+}
+function adoptDoctrine(input: GameState, doctrine: DoctrineId): CommandResult {
+  const state = clone(input); const family = state.families[FAMILY_ID]; family.doctrines ??= [];
+  if (!family.doctrines.includes(doctrine)) family.doctrines = [...family.doctrines, doctrine].slice(0, 2);
+  return succeed(state, [event(state, "DOCTRINE_ADOPTED", { doctrine })]);
+}
+function dropDoctrine(input: GameState, doctrine: DoctrineId): CommandResult {
+  const state = clone(input); const family = state.families[FAMILY_ID];
+  family.doctrines = (family.doctrines ?? []).filter(item => item !== doctrine);
+  return succeed(state, [event(state, "DOCTRINE_DROPPED", { doctrine })]);
+}
+function respondCharacterRequest(input: GameState, characterIdValue: CharacterId, support: boolean): CommandResult {
+  const person = input.characters[characterIdValue];
+  if (!person?.personalRequest || person.personalRequest.status !== "pending") return fail(input, "NO_CHARACTER_REQUEST", "This character has no pending request.");
+  const state = clone(input); const next = state.characters[characterIdValue];
+  const request = next.personalRequest!;
+  next.personalRequest = { ...request, status: support ? "supported" : "rejected" };
+  const family = state.families[FAMILY_ID];
+  const rejectionPenalty = hasDoctrine(family, "survival_first") ? 3 : 5;
+  next.attributes.loyalty = Math.max(0, next.attributes.loyalty + (support ? 4 : -rejectionPenalty));
+  next.stress = Math.max(0, (next.stress ?? 0) + (support ? -3 : hasDoctrine(family, "survival_first") ? 3 : 5));
+  if (support) {
+    const supportCount = Number(next.metadata.requestSupportCount ?? 0) + 1;
+    next.metadata.requestSupportCount = supportCount;
+    next.metadata.lastSupportedAmbition = request.ambition;
+    if (request.ambition === "martial_glory" || request.ambition === "immortality") next.skills.martialArts += 2;
+    if (request.ambition === "wealth" || request.ambition === "wanderlust") next.skills.commerce += 2;
+    if (request.ambition === "scholarship") next.skills.literacy += 2;
+    if (request.ambition === "healing") next.skills.medicine += 2;
+    if (request.ambition === "security" || request.ambition === "family") next.attributes.social += 1;
+    if (request.ambition === "wealth" && hasDoctrine(family, "profit_seeking")) family.treasury = round2(family.treasury + 12 + supportCount * 3);
+    if (request.ambition === "scholarship" && hasDoctrine(family, "scholar_gentry")) { family.contributionTreasury += 20; family.reputation += 1; }
+    if (request.ambition === "martial_glory" && hasDoctrine(family, "martial_supremacy")) { next.contributionPoints += 20; family.prestige += 1; }
+    if (request.ambition === "healing" && hasDoctrine(family, "merciful_house")) { family.medicine += 2; family.morality = Math.min(100, family.morality + 1); }
+    if (request.ambition === "wanderlust") family.information += 2;
+    if (request.ambition === "immortality") family.information += 1;
+  } else {
+    const rejections = Number(next.metadata.requestRejectionCount ?? 0) + 1;
+    next.metadata.requestRejectionCount = rejections;
+    if (rejections >= 2) { next.flags.request_resentment = true; next.stress = Math.min(100, (next.stress ?? 0) + 3); }
+  }
+  return succeed(state, [event(state, support ? "CHARACTER_REQUEST_SUPPORTED" : "CHARACTER_REQUEST_REJECTED", { characterId: characterIdValue, requestId: request.id, ambition: request.ambition })]);
+}
 function setResearchFocus(input: GameState, researchId: FamilyResearchId): CommandResult {
   const state = clone(input); const research = state.families[FAMILY_ID].research;
   research.active = researchId; research.selectionSource = "manual"; research.focusSinceMonth = state.clock.totalMonths;
@@ -3052,7 +3609,9 @@ function buySupportSupply(input: GameState, supplyId: SupportSupplyId): CommandR
   const state = clone(input); const cost = supportSupplyCost(input, supplyId); const family = state.families[FAMILY_ID];
   if (family.treasury < cost) return fail(input, "INSUFFICIENT_FUNDS", `Supply costs ${cost} money.`);
   family.treasury -= cost; family.activeSupplies[supplyId] = state.clock.totalMonths + 1;
-  return succeed(state, [event(state, "SUPPORT_SUPPLY_BOUGHT", { supplyId, cost })]);
+  const medicineAdded = supplyId === "medicine" ? 5 : 0;
+  if (medicineAdded) family.medicine = round2(family.medicine + medicineAdded);
+  return succeed(state, [event(state, "SUPPORT_SUPPLY_BOUGHT", { supplyId, cost, medicineAdded })]);
 }
 function hireServant(input: GameState, price: number): CommandResult {
   if (!Number.isInteger(price) || price < 1 || price > 10) return fail(input, "INVALID_PRICE", "A servant price must be a whole number from 1 to 10.");
@@ -3111,15 +3670,16 @@ function stopTeaching(input: GameState, studentId: CharacterId): CommandResult {
 }
 function sellFood(input: GameState, characterIdValue: CharacterId, amount: number): CommandResult {
   const trader = input.characters[characterIdValue];
-  if (!trader || trader.status !== "alive" || trader.occupation !== "trader") return fail(input, "TRADING_REQUIREMENTS", "Selling requires a living trader.");
+  if (!trader || trader.status !== "alive" || trader.occupation !== "trader" || trader.currentActivityId) return fail(input, "TRADING_REQUIREMENTS", "Selling requires a living, available trader.");
   if (!Number.isInteger(amount) || amount < 1) return fail(input, "INVALID_AMOUNT", "Sale amount must be a positive whole number.");
   const family = input.families[FAMILY_ID]; const surplus = family.food - monthlyFoodDemand(input) * 6;
   if (amount > surplus) return fail(input, "RESERVE_PROTECTED", "Only food above the six-month alarm reserve may be sold.");
   const multiplier = (1 + attributeBonus(trader.attributes.intelligence)) * (1 + expertiseLevel(input, "commerce") * .01);
-  const revenue = Number((amount * FOOD_BASE_PRICE * multiplier).toFixed(2));
+  const marketPrice = family.economy?.market.foodPrice ?? FOOD_BASE_PRICE;
+  const revenue = Number((amount * marketPrice * (FOOD_BASE_PRICE / FOOD_MARKET_PRICE) * multiplier).toFixed(2));
   const state = clone(input); state.families[FAMILY_ID].food -= amount; state.families[FAMILY_ID].treasury += revenue;
   const events: DomainEvent[] = []; const expertiseXp = grantFamilyExpertise(state, events, "commerce", Math.min(10, 1 + Math.log2(Math.max(1, revenue / FOOD_BASE_PRICE))));
-  events.push(event(state, "FOOD_SOLD", { characterId: characterIdValue, amount, revenue, multiplier, expertiseId: "commerce", expertiseXp }));
+  events.push(event(state, "FOOD_SOLD", { characterId: characterIdValue, amount, revenue, multiplier, marketPrice, expertiseId: "commerce", expertiseXp }));
   return succeed(state, events);
 }
 
@@ -3127,6 +3687,7 @@ export function assertInvariants(state: GameState): void {
   if (!Array.isArray(state.teachingAssignments)) throw new Error("Game state has no teaching assignments.");
   if (!Array.isArray(state.marriages)) throw new Error("Game state has no marriage registry.");
   if (!state.immortalIntels || !Array.isArray(state.immortalInvestigations)) throw new Error("Game state has no immortal-path state.");
+  if (!state.activities || !state.events || !Array.isArray(state.events.pendingEvents)) throw new Error("Game state has no activity/event runtime.");
   if (!state.world || !Array.isArray(state.world.regions) || !state.world.factions || !Array.isArray(state.world.encounters)) throw new Error("Game state has no world map state.");
   if (!state.perspective || !Array.isArray(state.perspective.journal) || !state.perspective.rng) throw new Error("Game state has no player perspective state.");
   for (const character of Object.values(state.characters)) {
@@ -3135,6 +3696,8 @@ export function assertInvariants(state: GameState): void {
     if (!["none", "faint", "low", "medium", "high"].includes(character.spiritualAptitude)) throw new Error(`Character ${character.id} has invalid spiritual aptitude.`);
     if (character.servantEmployment && (!Number.isFinite(character.servantEmployment.monthlyWage ?? 1) || (character.servantEmployment.monthlyWage ?? 1) <= 0)) throw new Error(`Character ${character.id} has an invalid employment wage.`);
     if (character.cultivation && (!Number.isFinite(character.cultivation.progress) || character.cultivation.progress < 0 || character.cultivation.layer < 0 || character.cultivation.layer > 9 || character.cultivation.stability < 0 || character.cultivation.stability > 100)) throw new Error(`Character ${character.id} has invalid cultivation state.`);
+    if (character.pregnancy && (character.identity.gender !== "female" || character.pregnancy.dueAtMonth <= character.pregnancy.conceivedAtMonth || !state.characters[character.pregnancy.fatherId])) throw new Error(`Character ${character.id} has invalid pregnancy state.`);
+    if (character.currentActivityId && (!state.activities[character.currentActivityId] || state.activities[character.currentActivityId].status !== "active" || !state.activities[character.currentActivityId].participantIds.includes(character.id))) throw new Error(`Character ${character.id} has an invalid activity assignment.`);
     for (const spouseId of character.spouseIds) if (!state.characters[spouseId]?.spouseIds.includes(character.id)) throw new Error(`Spouse relationship is not mutual for ${character.id}.`);
     for (const parent of character.parents) if (!state.characters[parent]?.children.includes(character.id)) throw new Error(`Parent relation is not mutual for ${character.id}.`);
     for (const child of character.children) if (!state.characters[child]?.parents.includes(character.id)) throw new Error(`Child relation is not mutual for ${character.id}.`);
@@ -3146,6 +3709,11 @@ export function assertInvariants(state: GameState): void {
   if (family && Object.values(family.vocationalTraditions).some(track => !Number.isFinite(track.xp) || !Number.isFinite(track.totalXp) || !Number.isInteger(track.level) || track.xp < 0 || track.totalXp < 0 || track.level < 0 || track.level > 5)) throw new Error("Family vocational traditions are invalid.");
   if (family && !RANK_ORDER.includes(family.lineage.highestMartialRank)) throw new Error("Family martial lineage is invalid.");
   if (family && (!family.immortalPath || family.immortalPath.spiritFieldLevel < 0 || family.immortalPath.spiritFieldLevel > 5 || family.immortalPath.favor < 0 || family.immortalPath.favor > 100 || family.immortalPath.visibility < 0 || family.immortalPath.visibility > 100)) throw new Error("Family immortal path is invalid.");
+  if (family?.economy && (!Number.isFinite(family.economy.market.foodPrice) || family.economy.market.foodPrice <= 0 || family.economy.monthlyIncome < 0 || family.economy.monthlyExpenses < 0)) throw new Error("Family economy state is invalid.");
+  for (const activity of Object.values(state.activities)) {
+    if (!Number.isFinite(activity.progress) || activity.progress < 0 || activity.progress > 1 || new Set(activity.participantIds).size !== activity.participantIds.length) throw new Error(`Activity ${activity.id} is invalid.`);
+    if (activity.status === "active" && activity.participantIds.some(id => state.characters[id]?.currentActivityId !== activity.id)) throw new Error(`Activity ${activity.id} has inconsistent participants.`);
+  }
   if (family?.immortalPath.lastRitualMonth !== undefined && (!Number.isInteger(family.immortalPath.lastRitualMonth) || family.immortalPath.lastRitualMonth < 0 || family.immortalPath.lastRitualMonth > state.clock.totalMonths)) throw new Error("Family immortal ritual cadence is invalid.");
   if (state.world && Object.values(state.world.factions).some(faction => faction.relation < -100 || faction.relation > 100 || faction.power < 0 || faction.secrecy < 0 || faction.secrecy > 100)) throw new Error("World faction state is invalid.");
   if (state.perspective && !state.world.regions.some(region => region.id === state.perspective.locationId)) throw new Error("Player perspective has an invalid location.");
@@ -3155,16 +3723,22 @@ export function assertInvariants(state: GameState): void {
   if (!state.gameOver && family && state.characters[family.leaderId]?.status !== "alive") throw new Error("A living family must have a living leader.");
 }
 
-export function serializeSave(state: GameState): string { return JSON.stringify({ schemaVersion: 13, gameVersion: "0.13.0", state } satisfies SaveGame, null, 2); }
+export function serializeSave(state: GameState): string { return JSON.stringify({ schemaVersion: 15, gameVersion: "0.15.0", state } satisfies SaveGame, null, 2); }
 export function loadSave(json: string): GameState {
   const save: unknown = JSON.parse(json);
   const schemaVersion = save && typeof save === "object" ? (save as Partial<SaveGame>).schemaVersion : undefined;
-  if (!save || typeof save !== "object" || !Number.isInteger(schemaVersion) || Number(schemaVersion) < 1 || Number(schemaVersion) > 13 || !(save as Partial<SaveGame>).state) throw new Error("Invalid save: expected schema version 1 through 13.");
+  if (!save || typeof save !== "object" || !Number.isInteger(schemaVersion) || Number(schemaVersion) < 1 || Number(schemaVersion) > 15 || !(save as Partial<SaveGame>).state) throw new Error("Invalid save: expected schema version 1 through 15.");
   const state = (save as SaveGame).state;
   state.marriages ??= [];
   state.immortalIntels ??= {} as Record<IntelId, ImmortalIntelState>;
   state.immortalInvestigations ??= [];
+  state.activities ??= {};
+  state.events ??= { pendingEvents: [], occurrenceCounts: {}, cooldownUntil: {} };
+  state.events.pendingEvents ??= [];
+  state.events.occurrenceCounts ??= {};
+  state.events.cooldownUntil ??= {};
   state.meta.enabledModules ??= [];
+  for (const module of ["health", "economy", "activity", "event", "legacy"] as const) if (!state.meta.enabledModules.includes(module)) state.meta.enabledModules.push(module);
   if (!state.meta.enabledModules.includes("world")) state.meta.enabledModules.push("world");
   if (!state.meta.enabledModules.includes("perspective")) state.meta.enabledModules.push("perspective");
   state.world ??= createWorld(state.meta.seed);
@@ -3186,6 +3760,7 @@ export function loadSave(json: string): GameState {
       delete legacy.warehouse;
     }
     family.spiritFood ??= 0;
+    family.economy ??= { market: { foodPrice: FOOD_MARKET_PRICE, volatility: 0, lastUpdatedMonth: state.clock.totalMonths }, monthlyIncome: 0, monthlyExpenses: 0, outsideIncome: 0, accruedOutsideIncome: 0, bankrupt: false, bankruptcyCount: 0, lastSettlementMonth: state.clock.totalMonths };
     family.immortalPath ??= { unlocked: false, aptitudeTestingUnlocked: false, initiationMethodUnlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0, legacy: 0 };
     family.expertise ??= createFamilyExpertise();
     family.vocationalTraditions ??= createVocationalTraditions();
@@ -3197,6 +3772,14 @@ export function loadSave(json: string): GameState {
     }
     family.governanceMode ??= family.stewardAutomationEnabled ? "assisted" : "manual";
     family.activeStrategy ??= "survival";
+    family.origin ??= "balanced";
+    family.objective ??= "survive_century";
+    family.doctrines ??= ["survival_first"];
+    family.legacyScore ??= 0;
+    family.rivalClan ??= { name: "Trần gia", pressure: 0, lastChallengeMonth: -120, relation: 0, victories: 0, concessions: 0, grudges: 0 };
+    family.rivalClan.relation ??= 0; family.rivalClan.victories ??= 0; family.rivalClan.concessions ??= 0; family.rivalClan.grudges ??= 0;
+    family.eventDirector ??= { threatClock: 0, opportunityClock: 0, lastRequestMonth: -24, requestMomentum: 0 };
+    family.eventDirector.requestMomentum ??= 0;
     family.autonomousStrategySinceMonth ??= state.clock.totalMonths;
     family.decisionLog ??= [];
     family.analytics ??= { trackingSinceMonth: state.clock.totalMonths, annual: [] };
@@ -3212,12 +3795,17 @@ export function loadSave(json: string): GameState {
     family.activeSupplies ??= {};
     family.stewardAutomationEnabled = family.governanceMode !== "manual";
   }
-  state.meta.schemaVersion = 13; state.meta.gameVersion = "0.13.0";
+  state.meta.schemaVersion = 15; state.meta.gameVersion = "0.15.0";
   if (!state.meta.enabledModules.includes("immortal-path")) state.meta.enabledModules.push("immortal-path");
   for (const person of Object.values(state.characters)) {
     person.educationGrantPoints ??= age(person, state.clock.totalMonths) < 16 ? Math.min(120, person.contributionPoints) : 0;
     person.totalContributionPoints ??= person.contributionPoints;
     person.flags ??= {}; person.metadata ??= {};
+    person.personality ??= "diligent";
+    person.ambition ??= "family";
+    person.stress ??= 0;
+    person.personalRequest ??= undefined;
+    person.healthConditions ??= [];
     person.spiritualAptitude ??= spiritualAptitudeFor(state.meta.seed, String(person.id));
     person.spiritualAptitudeRevealed ??= false;
     person.spouseIds ??= person.spouseId ? [person.spouseId] : [];
@@ -3232,6 +3820,12 @@ export function loadSave(json: string): GameState {
       person.servantEmployment.contractKind ??= "household";
     }
     if (age(person, state.clock.totalMonths) >= 16) person.flags.cameOfAge = true;
+  }
+  for (const activity of Object.values(state.activities)) {
+    activity.progress = Math.max(0, Math.min(1, activity.progress ?? 0));
+    activity.investment ??= 0;
+    activity.context ??= {};
+    if (activity.status === "active") for (const id of activity.participantIds) if (state.characters[id]?.status === "alive") state.characters[id].currentActivityId = activity.id;
   }
   for (const person of Object.values(state.characters)) {
     for (const spouseId of person.spouseIds) {

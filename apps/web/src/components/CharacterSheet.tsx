@@ -48,6 +48,9 @@ export function CharacterSheet({ id }: { id: CharacterId }) {
               <span><small>Tiên đạo</small><b>{cultivationName(person)}</b></span>
               <span><small>Cống hiến</small><b>{format(person.contributionPoints)} hiện có · {format(person.totalContributionPoints ?? person.contributionPoints)} tích lũy</b></span>
               <span><small>Vai trò</small><b>{person.cultivation ? DUTY_NAMES[person.cultivation.duty] : person.occupation ? OCCUPATION_NAMES[person.occupation] : "Nội vụ"}</b></span>
+              <span><small>Sức khỏe</small><b>{person.healthConditions.length ? person.healthConditions.map(condition => `${condition.name ?? condition.id} (${condition.remainingMonths} tháng)`).join(", ") : "Ổn định"}</b></span>
+              {person.pregnancy && <span><small>Thai kỳ</small><b>Tháng {state.clock.totalMonths - person.pregnancy.conceivedAtMonth + 1}/9 · dự sinh tháng {person.pregnancy.dueAtMonth}</b></span>}
+              {person.currentActivityId && <span><small>Activity</small><b>{state.activities[person.currentActivityId]?.type ?? person.currentActivityId}</b></span>}
             </div>
             {benefits && <Card title="Lợi ích cho gia tộc" eyebrow="Payoff hiện tại"><ul className="report-list">{benefits.lines.map(line => <li key={line}>{line}</li>)}</ul></Card>}
           </Tabs.Content>
@@ -63,7 +66,7 @@ export function CharacterSheet({ id }: { id: CharacterId }) {
             </div> : <div className="action-panel">
               <label><span>Nghề nghiệp</span><select value={occupation} disabled={busy} onChange={event => setOccupation(event.target.value as Occupation)}>{occupations.map(item => <option value={item} key={item}>{OCCUPATION_NAMES[item]}</option>)}</select></label>
               <div className="quote"><b>Phân công mới</b><span>{OCCUPATION_NAMES[occupation]}</span><small>Hiệu lực ngay; quản gia có thể đổi lại trong chế độ Hỗ trợ/Toàn quyền.</small></div>
-              <Button icon={<Briefcase />} disabled={busy} onClick={() => void run({ type: "SET_OCCUPATION", characterId: id, occupation })}>Gán nghề</Button>
+              <Button icon={<Briefcase />} disabled={busy || Boolean(person.currentActivityId)} onClick={() => void run({ type: "SET_OCCUPATION", characterId: id, occupation })}>Gán nghề</Button>
               <div className="button-row"><Button variant="ghost" icon={<Shield />} disabled={busy} onClick={() => void run({ type: "START_MARTIAL_BREAKTHROUGH", characterId: id })}>Phá cảnh võ</Button><Button variant="ghost" disabled={busy} onClick={() => void run({ type: "SEARCH_MARTIAL_ART", characterId: id })}>Tìm võ học</Button></div>
             </div>}
           </Tabs.Content>

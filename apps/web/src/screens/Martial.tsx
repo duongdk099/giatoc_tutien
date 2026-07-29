@@ -1,5 +1,7 @@
 import { BookOpen, Compass, Crown, Dumbbell, Search, Shield, Sparkles, Swords } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useState } from "react";
+import type { CharacterId } from "../../../../packages/domain-common/src/index.js";
 import { MARTIAL_RANK_NAMES, MARTIAL_RANK_ORDER, nameOf, selectFamilySummary } from "../../../../packages/game-read-model/src/index.js";
 import { MartialArenaScene } from "../components/ThreeScene.js";
 import { Button, Card, Empty, Metric, Progress, ScreenHeader, format } from "../components/ui.js";
@@ -10,6 +12,7 @@ export default function MartialScreen() {
   if (!state) return null;
   const summary = selectFamilySummary(state); const family = summary.family; const busy = status === "running" || status === "cancelling";
   const fighters = [...summary.living].filter(person => person.martialRank !== "ordinary").sort((a, b) => MARTIAL_RANK_ORDER.indexOf(b.martialRank) - MARTIAL_RANK_ORDER.indexOf(a.martialRank) || b.skills.martialArts - a.skills.martialArts);
+  const [practiceId, setPracticeId] = useState<CharacterId | "">(""); const [practiceArt, setPracticeArt] = useState(""); const [practiceDays, setPracticeDays] = useState(30);
   const currentTier = summary.pillar ? MARTIAL_RANK_ORDER.indexOf(summary.pillar.martialRank) : 0; const historicTier = MARTIAL_RANK_ORDER.indexOf(family.lineage.highestMartialRank);
   const active = fighters.filter(person => person.martialRetreat || person.martialSearch || person.martialJourney);
   return <div className="screen">
@@ -32,10 +35,13 @@ export default function MartialScreen() {
       <Card title="Cường giả dẫn đầu" eyebrow={`${fighters.length} võ giả`} actions={<Link className="text-link" to="/clan/members?kind=martial">Xem toàn bộ</Link>}>
         {!fighters.length ? <Empty title="Chưa có võ giả">Thử phân công luyện võ hoặc xây Võ trường.</Empty> : <div className="rank-list">{fighters.slice(0, 12).map((person, index) => <Link to={`/clan/members/${person.id}`} key={person.id}><i>{index + 1}</i><span><b>{nameOf(person)}</b><small>Võ {format(person.skills.martialArts, 0)} · Sức {format(person.attributes.health, 0)}</small></span><strong>{MARTIAL_RANK_NAMES[person.martialRank]}</strong></Link>)}</div>}
       </Card>
-      <Card title="Tàng thư võ học" eyebrow="BÍ KÍP">
+    <Card title="Tàng thư võ học" eyebrow="BÍ KÍP">
         <div className="manual-list">{Object.values(state.martialArts).map(art => <article key={art.id}><span className="manual-icon"><BookOpen /></span><div><b>{art.name}</b><small>{art.difficulty} · {art.heritage ?? "Cơ sở"}</small><p>{art.description}</p></div></article>)}</div>
       </Card>
     </div>
+    <Card title="Thực hành võ học" eyebrow="LUYỆN THEO NGÀY · CLI PARITY">
+      <div className="new-game-form"><label>Người luyện<select value={practiceId} onChange={event => setPracticeId(event.target.value as CharacterId)}><option value="">Chọn người</option>{summary.living.filter(person => !person.currentActivityId && !person.martialRetreat && !person.martialJourney && person.status === "alive").map(person => <option value={person.id} key={person.id}>{nameOf(person)} · Võ {format(person.skills.martialArts, 0)}</option>)}</select></label><label>Bí kíp<select value={practiceArt} onChange={event => setPracticeArt(event.target.value)}><option value="">Chọn võ học</option>{Object.values(state.martialArts).map(art => <option value={art.id} key={art.id}>{art.name} · {art.difficulty}</option>)}</select></label><label>Số ngày<input type="number" min={1} max={365} value={practiceDays} onChange={event => setPracticeDays(Math.max(1, Math.min(365, Number(event.target.value) || 1)))} /></label><Button disabled={busy || !practiceId || !practiceArt} onClick={() => practiceId && practiceArt && void run({ type: "PRACTICE_MARTIAL_ART", characterId: practiceId, martialArtId: practiceArt, days: practiceDays })}>Thực hành</Button></div>
+    </Card>
     <Card title="Đang hành động" eyebrow="BẾ QUAN & LỊCH LUYỆN" actions={<Compass />}>
       {!active.length ? <Empty title="Không có hoạt động dài ngày">Chọn nhân vật để bắt đầu phá cảnh, tìm võ học hoặc Cầu đạo.</Empty> : <div className="activity-grid">{active.slice(0, 12).map(person => <Link to={`/clan/members/${person.id}`} key={person.id}><span className="activity-icon">{person.martialRetreat ? <Dumbbell /> : person.martialSearch ? <Search /> : <Sparkles />}</span><b>{nameOf(person)}</b><small>{person.martialRetreat ? `Bế quan → ${MARTIAL_RANK_NAMES[person.martialRetreat.targetRank]} · ${person.martialRetreat.remainingDays} ngày` : person.martialSearch ? `Tìm võ học · ${person.martialSearch.remainingDays} ngày` : `Cầu đạo · ${person.martialJourney!.remainingDays} ngày`}</small></Link>)}</div>}
     </Card>

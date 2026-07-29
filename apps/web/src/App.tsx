@@ -15,6 +15,7 @@ const AnalyticsScreen = lazy(() => import("./screens/Analytics.js"));
 const WorldMapScreen = lazy(() => import("./screens/WorldMap.js"));
 const PersonalLifeScreen = lazy(() => import("./screens/PersonalLife.js"));
 const SettingsScreen = lazy(() => import("./screens/Settings.js"));
+const LegacyScreen = lazy(() => import("./screens/Legacy.js"));
 
 export function App() {
   return <GameSessionProvider>
@@ -29,6 +30,7 @@ export function App() {
             <Route path="/clan/genealogy" element={<GenealogyScreen />} />
             <Route path="/management/economy" element={<EconomyScreen />} />
             <Route path="/management/projects" element={<ProjectsScreen />} />
+            <Route path="/management/legacy" element={<LegacyScreen />} />
             <Route path="/paths/martial" element={<MartialScreen />} />
             <Route path="/paths/immortal" element={<ImmortalScreen />} />
             <Route path="/chronicle/timeline" element={<ChronicleScreen mode="timeline" />} />

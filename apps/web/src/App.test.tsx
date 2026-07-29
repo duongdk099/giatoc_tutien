@@ -8,10 +8,10 @@ class MockWorker {
   onmessage?: (event: MessageEvent) => void;
   onerror?: (event: ErrorEvent) => void;
   private state = createGame("web-test");
-  postMessage(message: { id: string; type: string; seed?: string; json?: string; command?: Parameters<typeof execute>[1] }) {
+  postMessage(message: { id: string; type: string; seed?: string; setup?: Parameters<typeof createGame>[1]; json?: string; command?: Parameters<typeof execute>[1] }) {
     setTimeout(() => {
       try {
-        if (message.type === "CREATE") this.state = createGame(message.seed ?? "web-test");
+        if (message.type === "CREATE") this.state = createGame(message.seed ?? "web-test", message.setup);
         else if (message.type === "LOAD") this.state = loadSave(message.json ?? "");
         else if (message.type === "COMMAND" && message.command) {
           const result = execute(this.state, message.command);
@@ -117,5 +117,30 @@ describe("web UI v2", () => {
     fireEvent.click(document.querySelector('a[href="/chronicle/analytics"]')!);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Phân tích gia tộc" })).toBeTruthy());
     expect(screen.getByText(/Dữ liệu được ghi từ năm/)).toBeTruthy();
+  });
+
+  it("renders complete economy controls for market, activities and event queue", async () => {
+    window.history.pushState({}, "", "/management/economy");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Kinh tế", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Thị trường lương thực" })).toBeTruthy();
+    expect(screen.getByText("Thương nhân bán hàng")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Lập activity mới" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Hộ tống thương đội/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: /Thuê người ngoài/ })[0]);
+    expect(screen.getByText("Chuyên môn cần tìm")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Chọn người tham gia" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Activity đang chạy" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Biến cố đang chờ" })).toBeTruthy();
+  });
+
+  it("renders the legacy screen with doctrine, rival and request controls", async () => {
+    window.history.pushState({}, "", "/management/legacy");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Truyền thừa", level: 1 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Mục tiêu truyền thừa" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Gia phong (Doctrine)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Tâm nguyện nhân vật" })).toBeTruthy();
+    expect(screen.getByText(/Rival & nhịp biến cố/)).toBeTruthy();
   });
 });

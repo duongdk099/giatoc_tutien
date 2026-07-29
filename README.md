@@ -4,7 +4,7 @@ MVP simulation core for a generational cultivation-family management game.
 
 ## Current milestone
 
-Version 0.13 adds UI v2 on top of the family-management and martial simulation: responsive navigation, action-center guidance, routed character sheets, interactive genealogy, annual analytics snapshots, optional Three.js world/diorama scenes, save migration to schema v13 and accessible mobile layouts. The immortal-path loop remains playable through Foundation Establishment.
+Version 0.15 adds run identity (`origin`, `objective`, `doctrine`), character personality/ambition/stress, personal character requests, a general event director, and a legacy score / ending line layered onto the existing monthly economy and health runtime. CLI can now inspect objective progress, doctrine effects and persistent rival memory; personal requests can form short escalating arcs, while debt, rival and healer events leave lasting consequences. Saves migrate to schema v15; the immortal-path loop remains playable through Foundation Establishment.
 
 ## Implemented household rules
 
@@ -12,6 +12,11 @@ Version 0.13 adds UI v2 on top of the family-management and martial simulation: 
 - The target reserve is one year of weighted food demand. When it falls below six months, the family buys back toward the one-year target if funds permit.
 - A farmer produces complete food rations. Automatic traders sell only above the normal twelve-month reserve (twenty-four under a martial policy), while a manual sale may go down to the six-month alarm reserve.
 - Newborn attributes start randomly from 1 to 10.
+- Birth now follows a persisted nine-month `PregnancyState`; prenatal care lowers complication risk and save migration keeps old runs valid.
+- Illness and injury have severity and recovery time. Physicians/clinics consume stored medicine to treat conditions; untreated burden lowers work output and raises mortality.
+- Food has a bounded seasonal market price and a buy/sell spread. Monthly ledgers track income, maintenance and outside income; insolvency can declare and later clear bankruptcy.
+- General activities reserve up to three participants. Escort creates risky non-trade income, investigation creates information, and outsider hiring recruits a delayed specialist; each can be reassigned or cancelled.
+- Non-immortal content can queue typed choices through the shared effect engine. Food-relief and travelling-healer events are the first definitions; immortal opportunity commands remain typed separately.
 - A teacher needs at least 40 Intelligence and 40 Health. Teaching always covers literature and martial training together, raising Intelligence and Martial Arts respectively. Teaching progresses at a base rate of one point per month and requires three months of exam preparation at each ten-point boundary. Farm raises Health and trade raises Intelligence at a base rate of one point per four months; work crossings take two additional months of practical experience instead of exam preparation.
 - A student's maximum for each taught attribute is that attribute of the teacher plus 10.
 - The first clan leader is the founder's son. Later succession prioritizes the living adult with the highest Intelligence; the martial champion becomes co-leader only when their Martial Arts score equals that Intelligence peak.
@@ -90,17 +95,17 @@ Màn `/life` có thêm tiểu cảnh Three.js theo vùng: địa hình, nhà, đ
 ```bash
 npm install
 npm test
-npm simulation:run --seed normal-001 --years 200
+npm run simulation:run -- --seed normal-001 --years 200
 ```
 
-UI web v1:
+Web UI v2:
 
 ```bash
 npm run web:dev
 npm run web:build
 ```
 
-Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON v13, annual analytics, genealogy SVG và Three.js có fallback. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
+Web UI chạy simulation trong Web Worker để advance dài không khóa giao diện. UI v2 có route thật cho tổng quan, gia tộc, quản trị, **Truyền thừa**, võ đạo, tiên đạo, biên niên, gia phả và cài đặt; dashboard có Action Center, Economy có market/activity/event workflow đầy đủ theo command core, còn Truyền thừa cho phép đổi objective/doctrine, xử lý personal request, xem rival memory, dạy học và quyết đơn nhập tộc. Tạo run mới trong Cài đặt chọn được seed, origin, objective, doctrine và governance. UI cũng có thực hành võ theo ngày, gán hàng loạt nông/thương, member list virtualized, character sheet accessible, progress/cancel, autosave/import/export JSON, annual analytics, genealogy SVG và Three.js có fallback. Giao diện responsive từ 360px, dùng bottom navigation trên mobile và checklist onboarding theo ngữ cảnh.
 
 Để thử luật chơi trực tiếp trong terminal:
 
@@ -109,6 +114,8 @@ npm run simulation:run -- --interactive --seed normal-001
 ```
 
 Gõ `help` trong CLI để xem các lệnh quản lý, save/load, người hầu, quản gia, dạy học, trade, võ học, bế quan, tìm bí kíp và `advance` theo tháng hoặc ngày. `members` in bảng người sống kèm cây gia phả rút gọn; `members tree`, `members tree living` và `members dead` mở các góc nhìn chuyên biệt.
+
+Run mới có thể chọn bằng `origin`, `objective` và `doctrine`; dùng `origin` để xem tiến độ mục tiêu, tác dụng doctrine, rival memory và nhịp event. `requests personal`, `request-yes <id>` và `request-no <id>` xử lý chí hướng riêng của nhân vật; việc ủng hộ/bác bỏ có hậu quả loyalty, stress và phần thưởng theo doctrine. `status` hiển thị legacy score.
 
 `advance` trả một tổng kết gia tộc rồi gom thay đổi theo từng người: mốc đạt/mất, chỉ số và cống hiến, sản xuất/trade, lương và phúc lợi. Gõ `reports` (hoặc `r`) để xem lại báo cáo advance gần nhất.
 
@@ -138,7 +145,7 @@ Tiền có thể đầu tư qua `build <công-trình>`: `farmland`, `caravan`, `
 
 Nông học tăng 1,5% sản lượng/cấp; Thương đạo tăng 1% doanh thu/cấp và giảm 0,25% giá cứu trợ/cấp; Gia học tăng 1,5% tốc độ học/cấp. Cấp 5 giảm giá 10% cho công trình và vật tư đúng ngành, đồng thời Gia học tăng sức chứa lớp; Thương đạo cấp 10 giảm thêm 10% giá mọi vật tư, Gia học cấp 10 rút ôn thi từ ba xuống hai tháng, Nông học cấp 10 giảm thêm 5% giá cứu trợ, và Gia học cấp 15 tăng trần học theo thầy thêm 5 điểm.
 
-Thực phẩm không còn tự sinh miễn phí: khi kho xuống dưới sáu tháng, gia tộc tự mua chợ lên một năm với giá 3.6 tiền/khẩu phần nếu ngân quỹ cho phép. Quỹ an toàn của Toàn quyền tăng theo dân số, tiền ăn sáu tháng và lương người hầu. Có thể mua vật tư tháng bằng `supply medicine|books|training_gear|farm_tools`; chúng lần lượt giảm tử vong, tăng học, tăng luyện võ và tăng farm. Toàn quyền tự mua vật tư khớp đường lối nếu vẫn vượt quỹ an toàn.
+Thực phẩm không còn tự sinh miễn phí: khi kho xuống dưới sáu tháng, gia tộc tự mua chợ lên một năm theo giá food động nếu ngân quỹ cho phép. Quỹ an toàn của Toàn quyền tăng theo dân số, tiền ăn sáu tháng và lương người hầu. Có thể mua vật tư tháng bằng `supply medicine|books|training_gear|farm_tools`; dược thang vừa bật buff tháng vừa thêm thuốc điều trị vào kho, các vật tư còn lại tăng học, luyện võ và farm. Toàn quyền tự mua vật tư khớp đường lối nếu vẫn vượt quỹ an toàn.
 
 Toàn quyền còn có ngân sách phúc lợi hằng năm: tiêu 10%, 20% hoặc 30% phần tiền vượt quỹ an toàn tùy mức giàu. Người có đủ cống hiến được nhận bồi bổ; cảnh giới càng cao càng cần nhiều cống hiến nhưng nhận tỷ trọng lớn hơn để tăng Sức khỏe và hỗ trợ Võ thuật. Tiền bị tiêu thực sự, không bao giờ chạm quỹ an toàn.
 

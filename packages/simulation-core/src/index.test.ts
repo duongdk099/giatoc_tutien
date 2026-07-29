@@ -200,7 +200,7 @@ describe("simulation core", () => {
     delete (state.families[state.playerFamilyId] as Partial<typeof state.families[typeof state.playerFamilyId]>).analytics;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 12, gameVersion: "0.12.0", state }));
     const analytics = loaded.families[loaded.playerFamilyId].analytics;
-    expect(loaded.meta).toMatchObject({ schemaVersion: 13, gameVersion: "0.13.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 15, gameVersion: "0.15.0" });
     expect(analytics.trackingSinceMonth).toBe(30);
     expect(analytics.annual).toHaveLength(1);
     expect(analytics.annual[0]).toMatchObject({ year: loaded.clock.year, month: 30 });
@@ -263,7 +263,7 @@ describe("simulation core", () => {
     delete (state.families[state.playerFamilyId] as Partial<typeof state.families[typeof state.playerFamilyId]>).lineage;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 3, gameVersion: "0.3.0", state }));
     expect(loaded.families[loaded.playerFamilyId].lineage.highestMartialRank).toBe("bone_strengthening");
-    expect(loaded.meta.schemaVersion).toBe(13);
+    expect(loaded.meta.schemaVersion).toBe(15);
   });
 
   it("migrates one-spouse saves into a reciprocal marriage registry", () => {
@@ -868,7 +868,7 @@ describe("simulation core", () => {
       delete (person as Partial<typeof person>).spiritualAptitudeRevealed;
     }
     const loaded = loadSave(JSON.stringify({ schemaVersion: 10, gameVersion: "0.10.0", state }));
-    expect(loaded.meta).toMatchObject({ schemaVersion: 13, gameVersion: "0.13.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 15, gameVersion: "0.15.0" });
     expect(loaded.immortalIntels).toEqual({});
     expect(loaded.families[loaded.playerFamilyId].immortalPath).toMatchObject({ unlocked: false, spiritFieldLevel: 0, favor: 0, visibility: 0 });
     expect(Object.values(loaded.characters).every(person => person.spiritualAptitude && person.spiritualAptitudeRevealed === false)).toBe(true);
@@ -1212,7 +1212,7 @@ describe("simulation core", () => {
     const servant = Object.values(hired.characters).find(person => person.servantEmployment)!;
     delete servant.servantEmployment!.monthlyWage; delete servant.servantEmployment!.contractKind;
     const loaded = loadSave(JSON.stringify({ schemaVersion: 11, gameVersion: "0.11.0", state: hired }));
-    expect(loaded.meta).toMatchObject({ schemaVersion: 13, gameVersion: "0.13.0" });
+    expect(loaded.meta).toMatchObject({ schemaVersion: 15, gameVersion: "0.15.0" });
     expect(loaded.characters[servant.id].servantEmployment).toMatchObject({ monthlyWage: 1, contractKind: "household" });
   });
 
@@ -1384,6 +1384,81 @@ describe("simulation core", () => {
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     expect(result.emittedEvents.some(item => item.type === "IMMORTAL_VISIBILITY_MITIGATED")).toBe(true);
     expect(result.state.families[result.state.playerFamilyId].immortalPath.favor).toBeLessThan(10);
+  });
+
+  it("carries pregnancy for nine months before creating a child", () => {
+    const state = createGame("pregnancy-nine-months"); const motherId = characterId("thi-mai"); const fatherId = characterId("van-hung");
+    state.characters[motherId].pregnancy = { fatherId, conceivedAtMonth: 0, dueAtMonth: 9, risk: 0, prenatalCare: 0 };
+    const before = state.characters[motherId].children.length;
+    const eightMonths = execute(state, { type: "ADVANCE_TIME", months: 8 });
+    expect(eightMonths.state.characters[motherId].children).toHaveLength(before);
+    expect(eightMonths.state.characters[motherId].pregnancy).toBeDefined();
+    const birth = execute(eightMonths.state, { type: "ADVANCE_TIME", months: 1 });
+    expect(birth.state.characters[motherId].children).toHaveLength(before + 1);
+    expect(birth.state.characters[motherId].pregnancy).toBeUndefined();
+    expect(birth.emittedEvents.find(item => item.type === "CHARACTER_BORN")?.payload.gestationMonths).toBe(9);
+  });
+
+  it("treats and recovers health conditions with medicine and a clinic", () => {
+    const state = createGame("health-treatment"); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    state.characters[id].healthConditions = [{ id: "injury", severity: 2, remainingMonths: 3, name: "Gãy tay", source: "accident", treated: false }];
+    family.projects.clinic = 1; family.medicine = 2; family.food = 10_000; family.treasury = 10_000;
+    const first = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    expect(first.state.families[first.state.playerFamilyId].medicine).toBe(1);
+    expect(first.state.characters[id].healthConditions[0]).toMatchObject({ severity: 1, remainingMonths: 2, treated: true });
+    expect(first.emittedEvents.some(item => item.type === "HEALTH_CONDITION_TREATED")).toBe(true);
+    const recovered = execute(first.state, { type: "ADVANCE_TIME", months: 2 });
+    expect(recovered.state.characters[id].healthConditions.some(condition => condition.name === "Gãy tay")).toBe(false);
+    expect(recovered.emittedEvents.some(item => item.type === "HEALTH_CONDITION_RECOVERED")).toBe(true);
+  });
+
+  it("starts, reassigns and cancels a general activity", () => {
+    const state = createGame("activity-management"); const firstId = characterId("duc-binh"); const secondId = characterId("ngoc-ha");
+    state.characters[firstId].skills.investigation = 30; state.characters[secondId].skills.investigation = 30; state.families[state.playerFamilyId].treasury = 100;
+    const started = execute(state, { type: "START_ACTIVITY", activityType: "investigate", participantIds: [firstId], investment: 10, target: "thương hội" });
+    expect(started.success).toBe(true);
+    const activity = Object.values(started.state.activities)[0]!;
+    expect(started.state.characters[firstId].currentActivityId).toBe(activity.id);
+    const assigned = execute(started.state, { type: "ASSIGN_ACTIVITY", activityId: activity.id, participantIds: [secondId] });
+    expect(assigned.state.characters[firstId].currentActivityId).toBeUndefined();
+    expect(assigned.state.characters[secondId].currentActivityId).toBe(activity.id);
+    const cancelled = execute(assigned.state, { type: "CANCEL_ACTIVITY", activityId: activity.id });
+    expect(cancelled.state.activities[activity.id].status).toBe("cancelled");
+    expect(cancelled.state.characters[secondId].currentActivityId).toBeUndefined();
+  });
+
+  it("completes outsider hiring as a risky delayed activity", () => {
+    const state = createGame("activity-outsider"); const recruiterId = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    family.treasury = 500; family.food = 10_000;
+    const started = execute(state, { type: "START_ACTIVITY", activityType: "hire_outsider", participantIds: [recruiterId], investment: 30, specialty: "detective" });
+    const result = execute(started.state, { type: "ADVANCE_TIME", months: 1 });
+    const hired = result.emittedEvents.find(item => item.type === "OUTSIDER_HIRED");
+    expect(hired).toBeDefined();
+    expect(result.state.characters[characterId(String(hired!.payload.characterId))].skills.investigation).toBeGreaterThanOrEqual(20);
+    expect(Object.values(result.state.activities)[0]?.status).toBe("completed");
+  });
+
+  it("earns outside income from escort work and exposes its injury risk", () => {
+    const state = createGame("activity-escort"); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    state.characters[id].skills.martialArts = 2_000; family.treasury = 500; family.food = 10_000;
+    const started = execute(state, { type: "START_ACTIVITY", activityType: "escort_caravan", participantIds: [id], investment: 20, target: "Thanh Hà" });
+    const result = execute(started.state, { type: "ADVANCE_TIME", months: 3 });
+    const escort = result.emittedEvents.find(item => item.type === "ESCORT_COMPLETED");
+    expect(escort?.payload.revenue).toBeGreaterThan(0);
+    expect(result.emittedEvents.some(item => item.type === "ECONOMY_MONTH_SETTLED" && Number(item.payload.outsideIncome) > 0)).toBe(true);
+    expect(result.state.activities[Object.keys(result.state.activities)[0] as keyof typeof result.state.activities].status).toBe("completed");
+  });
+
+  it("applies shared pending-event effects and detects bankruptcy", () => {
+    const state = createGame("event-effects"); const family = state.families[state.playerFamilyId];
+    state.events.pendingEvents.push({ id: "test-event", definitionId: "test", title: "Thử effect", description: "Một biến cố thử nghiệm.", createdAtMonth: 0, context: {}, choices: [{ id: "accept", label: "Nhận", description: "Nhận tài nguyên.", effects: [{ type: "CHANGE_RESOURCE", resource: "information", amount: 3 }, { type: "CHANGE_REPUTATION", amount: 2 }] }] });
+    const resolved = execute(state, { type: "RESOLVE_EVENT", eventId: "test-event", choiceId: "accept" });
+    expect(resolved.state.events.pendingEvents).toHaveLength(0);
+    expect(resolved.state.families[resolved.state.playerFamilyId]).toMatchObject({ information: family.information + 3, reputation: family.reputation + 2 });
+    resolved.state.families[resolved.state.playerFamilyId].treasury = 0; resolved.state.families[resolved.state.playerFamilyId].food = 0;
+    const bankrupt = execute(resolved.state, { type: "ADVANCE_TIME", months: 1 });
+    expect(bankrupt.state.families[bankrupt.state.playerFamilyId].economy?.bankrupt).toBe(true);
+    expect(bankrupt.emittedEvents.some(item => item.type === "FAMILY_BANKRUPTCY_DECLARED")).toBe(true);
   });
 
   it("compacts more events than V8 can safely accept as spread arguments", () => {

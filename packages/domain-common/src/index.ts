@@ -6,6 +6,7 @@ export type IntelId = Brand<string, "IntelId">;
 
 export const characterId = (value: string) => value as CharacterId;
 export const familyId = (value: string) => value as FamilyId;
+export const activityId = (value: string) => value as ActivityInstanceId;
 
 export type Gender = "male" | "female";
 export type CharacterStatus = "alive" | "dead" | "departed";
@@ -32,6 +33,15 @@ export type ImmortalRumorTruth = "scam" | "spirit_herb" | "ancient_trace" | "wan
 export type InvestigationApproach = "inquire" | "purchase" | "track" | "decode";
 export type WorldFactionKind = "martial_clan" | "immortal_clan";
 export type WorldEncounterKind = "discovery" | "exchange" | "rivalry" | "alliance" | "warning" | "rescue";
+export type ActivityType = "escort_caravan" | "investigate" | "hire_outsider";
+export type ActivityStatus = "active" | "completed" | "failed" | "cancelled";
+export type OutsiderSpecialty = "merchant" | "detective" | "guide" | "martial_trainer";
+export type ResourceId = "treasury" | "food" | "medicine" | "influence" | "information" | "reputation" | "prestige" | "contribution";
+export type RunOriginId = "balanced" | "exiled_branch" | "fallen_martial_hall" | "merchant_debt" | "healer_lineage" | "frontier_settlers";
+export type LegacyObjectiveId = "survive_century" | "martial_house" | "merchant_league" | "healer_legacy" | "immortal_foothold";
+export type DoctrineId = "survival_first" | "honor_bound" | "profit_seeking" | "scholar_gentry" | "martial_supremacy" | "merciful_house";
+export type CharacterPersonality = "diligent" | "brave" | "cautious" | "studious" | "loyal" | "lucky" | "honest" | "ambitious" | "greedy" | "proud" | "compassionate";
+export type CharacterAmbition = "security" | "wealth" | "martial_glory" | "scholarship" | "healing" | "wanderlust" | "immortality" | "family";
 
 export interface RandomState {
   seed: string;
@@ -91,6 +101,19 @@ export interface HealthCondition {
   id: "illness" | "injury";
   severity: number;
   remainingMonths: number;
+  /** Optional content-facing label; old saves only have the id/severity pair. */
+  name?: string;
+  source?: "disease" | "accident" | "activity" | "combat" | "dao";
+  treated?: boolean;
+}
+
+export interface PregnancyState {
+  fatherId: CharacterId;
+  conceivedAtMonth: number;
+  dueAtMonth: number;
+  /** Complications are deterministic state, not a second birth roll. */
+  risk: number;
+  prenatalCare: number;
 }
 
 export interface CharacterState {
@@ -100,6 +123,10 @@ export interface CharacterState {
   attributes: CharacterAttributes;
   skills: CharacterSkills;
   traits: string[];
+  personality?: CharacterPersonality;
+  ambition?: CharacterAmbition;
+  stress?: number;
+  personalRequest?: CharacterRequestState;
   parents: CharacterId[];
   children: CharacterId[];
   /** All current active spouses. spouseId remains as a legacy primary-spouse alias for old clients. */
@@ -126,9 +153,25 @@ export interface CharacterState {
   martialJourney?: { kind: "pilgrimage" | "expedition" | "rivalry"; remainingDays: number; expense: number; quality: number };
   bodyTraining?: boolean;
   healthConditions: HealthCondition[];
+  pregnancy?: PregnancyState;
+  /** General activities use this optional index instead of overloading occupation. */
+  currentActivityId?: ActivityInstanceId;
   status: CharacterStatus;
   flags: Record<string, boolean>;
   metadata: Record<string, unknown>;
+}
+
+export interface CharacterRequestState {
+  id: string;
+  ambition: CharacterAmbition;
+  /** A repeated ambition becomes a visible multi-step personal arc. */
+  chain?: string;
+  step?: number;
+  title: string;
+  description: string;
+  createdAtMonth: number;
+  expiresAtMonth: number;
+  status: "pending" | "supported" | "rejected" | "expired";
 }
 
 export interface WorkLearningState {
@@ -208,6 +251,13 @@ export interface FamilyState {
   governanceMode: GovernanceMode;
   /** The leader's standing policy. It guides the steward when autonomy is enabled. */
   activeStrategy: FamilyStrategy;
+  origin?: RunOriginId;
+  objective?: LegacyObjectiveId;
+  doctrines?: DoctrineId[];
+  legacyScore?: number;
+  /** Memory shared by origin content and future faction content. */
+  rivalClan?: { name: string; pressure: number; lastChallengeMonth: number; relation?: number; victories?: number; concessions?: number; grudges?: number };
+  eventDirector?: { threatClock: number; opportunityClock: number; lastRequestMonth: number; requestMomentum?: number };
   /** Full Autonomy uses commitment windows instead of changing policy at every threshold crossing. */
   autonomousStrategySinceMonth?: number;
   /** Persistent elite target prevents short policy changes from resetting all high-rank progress. */
@@ -257,8 +307,22 @@ export interface FamilyState {
   medicine: number;
   influence: number;
   information: number;
+  /** Dynamic market and cash-flow accounting. Optional only for pre-v14 saves. */
+  economy?: FamilyEconomyState;
   flags: Record<string, boolean>;
   immortalPath: ImmortalPathState;
+}
+
+export interface FamilyEconomyState {
+  market: { foodPrice: number; volatility: number; lastUpdatedMonth: number };
+  monthlyIncome: number;
+  monthlyExpenses: number;
+  /** Last settled month's non-trade income; accruedOutsideIncome is in-flight. */
+  outsideIncome: number;
+  accruedOutsideIncome?: number;
+  bankrupt: boolean;
+  bankruptcyCount: number;
+  lastSettlementMonth: number;
 }
 
 export interface FamilyAnalyticsState {
@@ -333,6 +397,50 @@ export interface ImmortalInvestigationState {
   investment: number;
   remainingDays: number;
 }
+
+export interface ActivityInstance {
+  id: ActivityInstanceId;
+  type: ActivityType;
+  familyId: FamilyId;
+  participantIds: CharacterId[];
+  startedAtMonth: number;
+  expectedCompletionMonth: number;
+  progress: number;
+  status: ActivityStatus;
+  investment: number;
+  context: Record<string, unknown>;
+}
+
+export interface EventChoice {
+  id: string;
+  label: string;
+  description: string;
+  effects: EffectDefinition[];
+}
+
+export interface PendingEvent {
+  id: string;
+  definitionId: string;
+  title: string;
+  description: string;
+  createdAtMonth: number;
+  choices: EventChoice[];
+  context: Record<string, unknown>;
+}
+
+export interface EventRuntimeState {
+  pendingEvents: PendingEvent[];
+  occurrenceCounts: Record<string, number>;
+  cooldownUntil: Record<string, number>;
+}
+
+export type EffectDefinition =
+  | { type: "CHANGE_RESOURCE"; resource: ResourceId; amount: number }
+  | { type: "CHANGE_REPUTATION"; amount: number }
+  | { type: "CHANGE_CHARACTER_ATTRIBUTE"; characterId: CharacterId; attribute: keyof CharacterAttributes; amount: number }
+  | { type: "HEAL_CHARACTER"; characterId: CharacterId; amount: number }
+  | { type: "INJURE_CHARACTER"; characterId: CharacterId; severity: number; name?: string }
+  | { type: "SET_FLAG"; scope: "game" | "family" | "character"; key: string; value: boolean; characterId?: CharacterId };
 
 export interface FamilyExpertiseTrackState {
   /** Progress retained toward the next level. */
@@ -474,9 +582,11 @@ export interface GameState {
   martialArts: Record<string, MartialArtDefinition>;
   immortalIntels: Record<IntelId, ImmortalIntelState>;
   immortalInvestigations: ImmortalInvestigationState[];
+  activities: Record<ActivityInstanceId, ActivityInstance>;
+  events: EventRuntimeState;
   world: WorldState;
   perspective: PlayerPerspectiveState;
-  gameOver?: { reason: "extinct"; month: number };
+  gameOver?: { reason: "extinct" | "legacy_victory"; month: number; objective?: LegacyObjectiveId; score?: number };
 }
 
 export interface BaseDomainEvent {
@@ -503,6 +613,10 @@ export type GameCommand =
   | { type: "SET_STEWARD_AUTOMATION"; enabled: boolean }
   | { type: "SET_GOVERNANCE_MODE"; mode: GovernanceMode }
   | { type: "SET_FAMILY_STRATEGY"; strategy: FamilyStrategy }
+  | { type: "SET_LEGACY_OBJECTIVE"; objective: LegacyObjectiveId }
+  | { type: "ADOPT_DOCTRINE"; doctrine: DoctrineId }
+  | { type: "DROP_DOCTRINE"; doctrine: DoctrineId }
+  | { type: "RESPOND_CHARACTER_REQUEST"; characterId: CharacterId; support: boolean }
   | { type: "BUILD_FAMILY_PROJECT"; projectId: FamilyProjectId }
   | { type: "SET_RESEARCH_FOCUS"; researchId: FamilyResearchId }
   | { type: "BUY_FAMILY_ASSET"; assetId: FamilyAssetId }
@@ -523,7 +637,11 @@ export type GameCommand =
   | { type: "BUILD_SPIRIT_FIELD" }
   | { type: "START_TEACHING"; teacherId: CharacterId; studentId: CharacterId }
   | { type: "STOP_TEACHING"; studentId: CharacterId }
-  | { type: "SELL_FOOD"; characterId: CharacterId; amount: number };
+  | { type: "SELL_FOOD"; characterId: CharacterId; amount: number }
+  | { type: "START_ACTIVITY"; activityType: ActivityType; participantIds: CharacterId[]; investment?: number; target?: string; specialty?: OutsiderSpecialty }
+  | { type: "ASSIGN_ACTIVITY"; activityId: ActivityInstanceId; participantIds: CharacterId[] }
+  | { type: "CANCEL_ACTIVITY"; activityId: ActivityInstanceId }
+  | { type: "RESOLVE_EVENT"; eventId: string; choiceId: string };
 
 export interface GameReport {
   title: string;

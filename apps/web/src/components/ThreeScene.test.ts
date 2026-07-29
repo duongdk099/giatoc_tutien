@@ -60,8 +60,10 @@ describe("Three.js scene builders", () => {
     const built = buildImmortalSanctumThreeScene({
       unlocked: true, cultivators: 6, spiritFieldLevel: 4, visibility: 82, favor: 64,
       guardianPower: 18, threatPower: 57, month: 11, day: 24,
+      recentEvents: [{ id: "ritual-vfx", type: "IMMORTAL_RITUAL_DAO_COMMUNION", occurredAtMonth: 10, sourceModule: "test", payload: {} }],
     });
-    expect(built.scene.userData).toMatchObject({ mode: "immortal", cultivators: 6, spiritFieldLevel: 4, threats: 4 });
+    expect(built.scene.userData).toMatchObject({ mode: "immortal", cultivators: 6, spiritFieldLevel: 4, threats: 4, activeRitual: "dao_communion" });
+    expect(built.scene.userData.features).toContain("ritual-vfx");
     expect(built.interactive?.length).toBeGreaterThan(20);
     built.animate(44.2);
     expectFiniteTransforms(built.scene);

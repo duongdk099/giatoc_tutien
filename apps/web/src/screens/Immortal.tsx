@@ -1,8 +1,8 @@
-import { AlertTriangle, Eye, FlaskConical, HandCoins, Leaf, LockKeyhole, Search, ShieldCheck, Sparkles, Star, UsersRound } from "lucide-react";
+import { AlertTriangle, CloudRain, Eye, FlaskConical, HandCoins, Leaf, LockKeyhole, MoonStar, Orbit, Search, ShieldCheck, Sparkles, Star, UsersRound, Wheat } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { CharacterId, InvestigationApproach } from "../../../../packages/domain-common/src/index.js";
-import { cultivationName, nameOf, selectCultivationCandidates, selectFamilySummary, selectImmortalJourney } from "../../../../packages/game-read-model/src/index.js";
+import { cultivationName, nameOf, selectCultivationCandidates, selectFamilySummary, selectImmortalJourney, selectImmortalRituals } from "../../../../packages/game-read-model/src/index.js";
 import { ImmortalSanctumScene } from "../components/ThreeScene.js";
 import { Button, Card, Empty, Hint, Metric, Progress, ScreenHeader, format } from "../components/ui.js";
 import { useGameSession } from "../session/GameSession.js";
@@ -17,18 +17,21 @@ export default function ImmortalScreen() {
   const [representatives, setRepresentatives] = useState<Record<string, CharacterId | undefined>>({});
   const [contactApproaches, setContactApproaches] = useState<Record<string, "respectful" | "gift" | "service">>({});
   const [intelFilter, setIntelFilter] = useState("all");
+  const [ritualOfficiantId, setRitualOfficiantId] = useState<CharacterId | undefined>();
   const summary = state ? selectFamilySummary(state) : undefined;
   const journey = state ? selectImmortalJourney(state) : undefined;
   const candidates = useMemo(() => state ? selectCultivationCandidates(state) : [], [state]);
-  if (!state || !summary || !journey) return null;
+  const ritualView = useMemo(() => state ? selectImmortalRituals(state, ritualOfficiantId) : undefined, [state, ritualOfficiantId]);
+  if (!state || !summary || !journey || !ritualView) return null;
   const family = summary.family; const busy = status === "running" || status === "cancelling";
   const adults = summary.living.filter(person => !person.cultivation && person.identity.birthMonth <= state.clock.totalMonths - 12 * 12);
   const intels = Object.values(state.immortalIntels).filter(intel => intelFilter === "all" || intel.status === intelFilter).slice(-12).reverse();
   return <div className="screen">
-    <ScreenHeader eyebrow="Tiên duyên & truyền thừa" title="Tiên đạo" description="Mở manh mối, xác thực cơ duyên, chọn người khai linh và nuôi một nhánh tu hành bền vững." actions={family.immortalPath.unlocked && <Button variant="spirit" icon={<Leaf />} disabled={busy} onClick={() => void run({ type: "BUILD_SPIRIT_FIELD" })}>Nâng linh điền</Button>} />
+    <ScreenHeader eyebrow="Tiên duyên & truyền thừa" title="Tiên đạo" description="Tu sĩ không chỉ là võ giả dùng tài nguyên khác: họ bẻ thiên cơ, can thiệp xuống phàm giới và phải trả giá bằng hiển lộ." actions={family.immortalPath.unlocked && <Button variant="spirit" icon={<Leaf />} disabled={busy} onClick={() => void run({ type: "BUILD_SPIRIT_FIELD" })}>Nâng linh điền</Button>} />
     <ImmortalSanctumScene unlocked={family.immortalPath.unlocked} cultivators={summary.cultivators.length}
       spiritFieldLevel={family.immortalPath.spiritFieldLevel} visibility={family.immortalPath.visibility} favor={family.immortalPath.favor}
       guardianPower={summary.guardian.guardianPower} threatPower={summary.guardian.threatPower} strongestCultivatorId={summary.strongestCultivator?.id}
+      ritualOfficiantId={ritualView.selectedOfficiantId}
       busy={busy} onCommand={command => void run(command)} recentEvents={events} month={state.clock.month} day={state.clock.day} />
     <Card title="Con đường nhập đạo" eyebrow="BƯỚC TIẾP THEO" tone="journey-card">
       <div className="journey-steps">{journey.steps.map((step, index) => <div className={`journey-step ${step.status}`} key={step.label}><i>{step.status === "complete" ? "✓" : step.status === "current" ? index + 1 : <LockKeyhole />}</i><span>{step.label}</span></div>)}</div>
@@ -41,6 +44,49 @@ export default function ImmortalScreen() {
       <Metric label="Linh thực" value={format(family.spiritFood)} sub={`Cấp điền ${family.immortalPath.spiritFieldLevel}/5`} />
       <Metric label="Tu sĩ" value={summary.cultivators.length} sub={summary.strongestCultivator ? cultivationName(summary.strongestCultivator) : "Chưa có"} />
     </div>
+    <Card title="Tiên phàm lưỡng giới" eyebrow="HAI VÒNG CHƠI · MỘT GIA TỘC" tone="realm-duality-card">
+      <div className="realm-duality">
+        <section className="realm-side mortal">
+          <div><Wheat /><span><small>PHÀM GIỚI</small><b>Sinh kế & quy mô</b></span></div>
+          <p>Lương thực nuôi dân, dân tạo tiền và xây cơ nghiệp. Sức mạnh đến từ số đông, nghề nghiệp và võ bị.</p>
+          <strong>{format(family.food)} lương · {summary.population} người</strong>
+        </section>
+        <div className="realm-gate"><Orbit /><span>Nghi thức</span><small>đổi tài nguyên giữa hai giới</small></div>
+        <section className="realm-side immortal">
+          <div><Sparkles /><span><small>TIÊN VỰC</small><b>Thiên cơ & truyền thừa</b></span></div>
+          <p>Linh thực nuôi số ít tu sĩ. Mỗi lần vượt quy luật đều tạo hiển lộ, kéo theo chú ý và ngoại áp.</p>
+          <strong>{format(family.spiritFood)} linh thực · {format(family.immortalPath.visibility)} hiển lộ</strong>
+        </section>
+      </div>
+      <div className="ritual-toolbar">
+        <label>Chủ lễ
+          <select aria-label="Chọn tu sĩ chủ lễ" value={ritualView.selectedOfficiantId ?? ""} onChange={event => setRitualOfficiantId(event.target.value as CharacterId)}>
+            {!ritualView.officiants.length && <option value="">Chưa có tu sĩ tại gia</option>}
+            {ritualView.officiants.map(person => <option value={person.id} key={person.id}>{nameOf(person)} · {cultivationName(person)} · {format(person.cultivation!.stability)}% ổn định</option>)}
+          </select>
+        </label>
+        <span>Đạo đàn chung hồi sau 3 tháng; chọn sai thời điểm có thể khiến cả nhánh tiên đạo thiếu linh thực.</span>
+      </div>
+      <div className="ritual-grid">{ritualView.rituals.map(ritual => {
+        const RitualIcon = ritual.ritualId === "veil_heaven" ? MoonStar : ritual.ritualId === "bless_harvest" ? CloudRain : Orbit;
+        return <article className={`ritual-card ritual-card--${ritual.ritualId}`} key={ritual.ritualId}>
+          <div className="ritual-card__head"><span><RitualIcon /></span><div><small>{ritual.domain}</small><h3>{ritual.name}</h3></div></div>
+          <p>{ritual.description}</p>
+          <strong className="ritual-payoff">{ritual.payoff}</strong>
+          <div className="ritual-costs">
+            <span>−{ritual.spiritFoodCost} linh thực</span>
+            {ritual.favorCost > 0 && <span>−{ritual.favorCost} favor</span>}
+            {ritual.visibilityDelta !== 0 && <span className={ritual.visibilityDelta > 0 ? "cost-risk" : "cost-safe"}>{ritual.visibilityDelta > 0 ? "+" : ""}{ritual.visibilityDelta} hiển lộ</span>}
+          </div>
+          <small className="ritual-tradeoff">{ritual.tradeoff}</small>
+          <Button variant="spirit" icon={<RitualIcon />} disabled={!ritual.canPerform || busy || !ritualView.selectedOfficiantId}
+            onClick={() => ritualView.selectedOfficiantId && void run({ type: "PERFORM_IMMORTAL_RITUAL", ritualId: ritual.ritualId, officiantId: ritualView.selectedOfficiantId })}>
+            Cử hành {ritual.name}
+          </Button>
+          {ritual.blockReason && <small className="blocked-reason">{ritual.blockReason}</small>}
+        </article>;
+      })}</div>
+    </Card>
     {summary.guardian.threatPower > 0 && <Card title="Áp lực tiên đạo" eyebrow="PHÒNG THỦ">
       <div className="guardian-line"><strong>{summary.guardian.threatPower}</strong><span>Áp lực</span><b>−</b><strong>{format(summary.guardian.guardianPower)}</strong><span>Trấn thủ</span><b>=</b><strong className={summary.guardian.deficit ? "danger-text" : "success-text"}>{summary.guardian.deficit}</strong><span>Thiếu</span></div>
       {summary.guardian.deficit ? <Hint tone="danger"><AlertTriangle /> Có thể mất {summary.guardian.estimatedMoneyLoss} tiền và {summary.guardian.estimatedSpiritLoss} linh thực. <Link to="/clan/members?kind=cultivator">Xem người có thể đổi duty.</Link></Hint> : <Hint tone="success">Guardian hiện tại đủ sức đẩy lui áp lực dự kiến.</Hint>}

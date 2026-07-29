@@ -302,9 +302,13 @@ export interface ImmortalPathState {
   contactKind?: "wandering_cultivator" | "sect_envoy" | "ancient_legacy";
   lastRumorMonth?: number;
   lastThreatMonth?: number;
+  /** Clan-wide immortal rites share a cadence so they remain strategic interventions, not spam actions. */
+  lastRitualMonth?: number;
   /** Dedicated stream prevents immortal choices from perturbing births, deaths and martial rolls. */
   rng?: RandomState;
 }
+
+export type ImmortalRitualId = "veil_heaven" | "bless_harvest" | "dao_communion";
 
 export interface ImmortalIntelState {
   id: IntelId;
@@ -515,6 +519,7 @@ export type GameCommand =
   | { type: "START_CULTIVATION"; characterId: CharacterId; affiliation: CultivationAffiliation }
   | { type: "SET_CULTIVATION_DUTY"; characterId: CharacterId; duty: CultivationDuty }
   | { type: "START_CULTIVATION_BREAKTHROUGH"; characterId: CharacterId }
+  | { type: "PERFORM_IMMORTAL_RITUAL"; ritualId: ImmortalRitualId; officiantId: CharacterId }
   | { type: "BUILD_SPIRIT_FIELD" }
   | { type: "START_TEACHING"; teacherId: CharacterId; studentId: CharacterId }
   | { type: "STOP_TEACHING"; studentId: CharacterId }

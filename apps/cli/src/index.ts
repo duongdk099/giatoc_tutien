@@ -2,7 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation, type IntelId, type CultivationDuty, type InvestigationApproach, type MartialRank } from "../../../packages/domain-common/src/index.js";
+import { characterId, type CharacterId, type CharacterState, type GameReport, type GameState, type Occupation, type IntelId, type CultivationDuty, type InvestigationApproach, type MartialRank, type ImmortalRitualId } from "../../../packages/domain-common/src/index.js";
 import { createGame, execute, loadSave, serializeSave } from "../../../packages/simulation-core/src/index.js";
 import { renderFamilyTree } from "./genealogy.js";
 
@@ -243,6 +243,8 @@ Lệnh:
   cultivate <id> <clan|sect>             Dùng 10–18 linh thực tùy linh căn để bắt đầu khai linh
   cultivation-duty <id> <nhiệm-vụ>       cultivate|guard|teach|spirit_farming|sect_service|conceal
   cultivation-breakthrough <id>           Bắt đầu phá cảnh tiên đạo khi đủ tiến độ
+  ritual <veil_heaven|bless_harvest|dao_communion> <chủ-lễ-id>
+                                          Cử hành nghi thức tiên gia; đạo đàn hồi sau 3 tháng
   build-spirit-field                      Xây/nâng linh điền (tối đa cấp 5)
   economy | work | contribution | expertise | tasks | decisions
                                           Màn kinh tế, phân công, cống hiến, truyền thừa, việc cần làm, nhật ký bot
@@ -302,6 +304,9 @@ function describeEvent(state: GameState, item: { type: string; payload: Record<s
   if (item.type === "IMMORTAL_RUMOR_DISCOVERED") return `Phát hiện tin tiên: ${item.payload.title} (${item.payload.intelId}).`;
   if (item.type === "IMMORTAL_INTEL_ADVANCED") return `${name(item.payload.investigatorId)} nâng manh mối ${item.payload.intelId} lên chi tiết ${item.payload.detailLevel}/4.`;
   if (item.type === "IMMORTAL_OPPORTUNITY_VERIFIED") return `Đã xác thực cơ hội tiên duyên ${item.payload.intelId}.`;
+  if (item.type === "IMMORTAL_RITUAL_VEIL_PERFORMED") return `${name(item.payload.officiantId)} dựng Tàng Thiên Mạc, hiển lộ ${item.payload.visibilityDelta}.`;
+  if (item.type === "IMMORTAL_RITUAL_HARVEST_BLESSED") return `${name(item.payload.officiantId)} gọi linh vũ, kho phàm tăng ${item.payload.mortalFoodGain} lương.`;
+  if (item.type === "IMMORTAL_RITUAL_DAO_COMMUNION") return `${name(item.payload.officiantId)} mở đạo đàn cho ${item.payload.affectedCultivators} tu sĩ, mỗi người tăng ${item.payload.cultivationProgressGain} tiến độ.`;
   if (item.type === "IMMORTAL_RUMOR_DISPROVED") return `${name(item.payload.investigatorId)} chứng minh ${item.payload.intelId} là tin giả.`;
   if (item.type === "IMMORTAL_INVESTIGATION_FAILED") return `${name(item.payload.investigatorId)} chưa tìm được chứng cứ mới cho ${item.payload.intelId}.`;
   if (item.type === "IMMORTAL_PATH_UNLOCKED") return `Phạm gia kết duyên với ${item.payload.contactName}, nhận pháp thử linh căn và ${item.payload.spiritFood} linh thực trong kho.`;
@@ -440,6 +445,10 @@ async function runCommand(current: GameState, line: string): Promise<{ state: Ga
     result = execute(current, { type: "SET_CULTIVATION_DUTY", characterId: characterId(args[0] ?? ""), duty });
   } else if (verb === "cultivation-breakthrough") {
     result = execute(current, { type: "START_CULTIVATION_BREAKTHROUGH", characterId: characterId(args[0] ?? "") });
+  } else if (verb === "ritual") {
+    const ritualId = args[0] as ImmortalRitualId;
+    if (!["veil_heaven", "bless_harvest", "dao_communion"].includes(ritualId)) { console.log("Nghi thức không hợp lệ: veil_heaven, bless_harvest hoặc dao_communion."); return { state: current, quit: false }; }
+    result = execute(current, { type: "PERFORM_IMMORTAL_RITUAL", ritualId, officiantId: characterId(args[1] ?? "") });
   } else if (verb === "build-spirit-field") {
     result = execute(current, { type: "BUILD_SPIRIT_FIELD" });
   } else if (verb === "teach") {

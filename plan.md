@@ -2108,6 +2108,18 @@ Three.js chỉ nhận world/perspective read-model, không ghi vào `GameState`,
 
 Đây là 3D tương tác theo nhịp simulation: chưa có collision, inventory 3D, chiến đấu real-time hay hệ thống animation model GLTF, nhưng các click trong cảnh đã phát lệnh thật và cập nhật lại state/animation.
 
+## 25.7. Vòng chơi bất đối xứng Tiên/Phàm
+
+Đã triển khai để tiên đạo có quyết định riêng thay vì chỉ là một bộ duty khác màu:
+
+* `PERFORM_IMMORTAL_RITUAL` yêu cầu một tu sĩ tại gia còn sống, ổn định từ 60, linh điền cấp một và dùng chung cooldown 3 tháng.
+* `veil_heaven` (Tàng Thiên Mạc) tiêu linh thực + Favor, hạ visibility và làm chủ lễ mệt; phù hợp khi ngoại áp tăng.
+* `bless_harvest` (Linh Vũ Ban Phúc) đổi linh thực lấy lương phàm, morality/prestige và visibility; tạo cầu nối trực tiếp giữa kho tiên và sinh kế.
+* `dao_communion` (Đạo Đàn Cộng Minh) tiêu linh thực + Favor, tăng progress cho mọi tu sĩ tại gia, hồi ổn định cho người được dẫn và cộng legacy; chủ lễ vẫn chịu hao mòn.
+* Read-model trả quote/payoff/trade-off/lý do khóa; UI hiển thị hai cột Phàm giới–Tiên vực và chọn chủ lễ. Scene 3D có màn che, linh vũ, đạo quang và action tray gọi command thật.
+* Full Autonomy ưu tiên cứu kho lương, sau đó giữ visibility bằng nghi thức khi đủ dự trữ, cuối cùng cộng minh thường niên; không đốt quỹ phá cảnh.
+* Đã thêm regression cho cost, cooldown, stable officiant, ba payoff, event/history, Full Autonomy và animation/VFX.
+
 ---
 
 # 26. Chuỗi tiếp xúc tiên nhân

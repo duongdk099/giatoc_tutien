@@ -69,6 +69,9 @@ describe("web UI v2", () => {
     fireEvent.click(document.querySelector('a[href="/paths/immortal"]')!);
     expect(await screen.findByRole("heading", { name: "Tiên đạo", level: 1 })).toBeTruthy();
     expect(await screen.findByRole("img", { name: "Tiên cảnh 3D và đại trận tu hành" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Tiên phàm lưỡng giới" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Cử hành Tàng Thiên Mạc/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(/Linh thực nuôi số ít tu sĩ/)).toBeTruthy();
   });
 
   it("opens an accessible character sheet from the member route", async () => {

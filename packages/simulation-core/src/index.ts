@@ -3,7 +3,7 @@ import {
   type GameCommand, type GameState, type CommandResult, type FamilyState, type RandomState,
   type SaveGame, type FamilyStrategy, type GovernanceMode, type FamilyProjectId, type SupportSupplyId, type FamilyExpertiseId, type FamilyResearchId, type FamilyAssetId, type FamilyVocationalId,
   type IntelId, type ImmortalIntelState, type InvestigationApproach, type CultivationDuty, type CultivationRealm, type SpiritualAptitude, type MartialRank, type FamilyAnnualSnapshot,
-  type WorldState, type WorldFactionState, type WorldEncounterKind, type PlayerPerspectiveState, type PersonalActionType, type PersonalEventKind,
+  type WorldState, type WorldFactionState, type WorldEncounterKind, type PlayerPerspectiveState, type PersonalActionType, type PersonalEventKind, type ImmortalRitualId,
 } from "../../domain-common/src/index.js";
 
 const YEAR_ZERO = 1;
@@ -18,6 +18,7 @@ const MAX_FAMILY_EXPERTISE_LEVEL = 20;
 const MAX_FAMILY_RESEARCH_LEVEL = 5;
 const MAX_ANNUAL_SNAPSHOTS = 1_000;
 const IMMORTAL_RUMOR_COOLDOWN_MONTHS = 18;
+const IMMORTAL_RITUAL_COOLDOWN_MONTHS = 3;
 const SPIRIT_FIELD_BASE_COST = 500;
 const MARTIAL_RETAINER_CONTRACTS: Partial<Record<MartialRank, { signingCost: number; monthlyWage: number }>> = {
   body_tempering: { signingCost: 120, monthlyWage: 8 },
@@ -1685,13 +1686,6 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   if (!family.immortalPath.unlocked) return;
   assignAutonomousCultivationDuties(state, events);
   family = state.families[FAMILY_ID];
-  const favorReserve = family.immortalPath.spiritFieldLevel < 5 ? spiritFieldFavorRequirement(family.immortalPath.spiritFieldLevel + 1) : 0;
-  if (family.immortalPath.visibility >= 65 && family.immortalPath.favor >= favorReserve + 1) {
-    family.immortalPath.favor = round2(family.immortalPath.favor - 1);
-    family.immortalPath.visibility = Math.max(0, family.immortalPath.visibility - 2);
-    events.push(event(state, "IMMORTAL_VISIBILITY_MITIGATED", { favorCost: 1, favorReserve, visibility: family.immortalPath.visibility, autonomous: true }));
-  }
-
   const cultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
   const totalDemand = cultivators.reduce((sum, person) => sum + spiritFoodDemandForDuty(person, "cultivate"), 0);
   const fieldLevel = family.immortalPath.spiritFieldLevel; const fieldCost = SPIRIT_FIELD_BASE_COST * (fieldLevel + 1); const fieldContribution = 100 * (fieldLevel + 1);
@@ -1710,6 +1704,47 @@ function processAutonomousImmortalPath(state: GameState, events: DomainEvent[]):
   }
 
   family = state.families[FAMILY_ID];
+  const ritualCultivators = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation);
+  const ritualOfficiant = ritualCultivators
+    .filter(person => person.householdRole === "clan_member" && person.cultivation!.affiliation === "clan" && !person.cultivation!.breakthrough && !isPlayerControlled(state, person.id))
+    .sort((a, b) => cultivationPower(b) - cultivationPower(a) || b.cultivation!.stability - a.cultivation!.stability)[0];
+  if (ritualOfficiant) {
+    const ritualDemand = ritualCultivators.reduce((sum, person) => sum + spiritFoodDemandForDuty(person, "cultivate"), 0);
+    const breakthroughReserve = Math.max(0, ...ritualCultivators.map(person => {
+      const target = cultivationBreakthroughTarget(person);
+      return target && supportsCultivationTarget(person, target) ? target.cost : 0;
+    }));
+    const spiritReserve = Math.max(ritualDemand * 12, breakthroughReserve);
+    const nextFieldFavorReserve = family.immortalPath.spiritFieldLevel < 5 ? spiritFieldFavorRequirement(family.immortalPath.spiritFieldLevel + 1) : 0;
+    const chooseRitual = (): { ritualId: ImmortalRitualId; reason: string } | undefined => {
+      const harvest = immortalRitualQuote(state, "bless_harvest", ritualOfficiant.id);
+      if (foodMonths(state) < 6 && harvest.canPerform && family.spiritFood >= spiritReserve + harvest.spiritFoodCost) {
+        return { ritualId: "bless_harvest", reason: `Kho lương chỉ còn ${round2(foodMonths(state))} tháng; đổi ${harvest.spiritFoodCost} linh thực lấy ${harvest.mortalFoodGain} lương nhưng vẫn giữ ${round2(spiritReserve)} linh thực dự phòng.` };
+      }
+      const veil = immortalRitualQuote(state, "veil_heaven", ritualOfficiant.id);
+      if (family.immortalPath.visibility >= 70 && veil.canPerform && family.spiritFood >= ritualDemand * 12 + veil.spiritFoodCost && family.immortalPath.favor >= nextFieldFavorReserve + veil.favorCost) {
+        return { ritualId: "veil_heaven", reason: `Hiển lộ ${round2(family.immortalPath.visibility)}/100 đã nguy hiểm; hạ ${Math.abs(veil.visibilityDelta)} điểm mà vẫn giữ favor cho cấp linh điền kế tiếp.` };
+      }
+      const communion = immortalRitualQuote(state, "dao_communion", ritualOfficiant.id);
+      if (state.clock.totalMonths % 12 === 0 && ritualCultivators.filter(person => person.cultivation!.affiliation === "clan").length >= 2 && family.immortalPath.visibility <= 45 && communion.canPerform && family.spiritFood >= spiritReserve + communion.spiritFoodCost && family.immortalPath.favor >= nextFieldFavorReserve + communion.favorCost) {
+        return { ritualId: "dao_communion", reason: `Đạo đàn thường niên tăng ${communion.cultivationProgressGain} tiến độ cho ${communion.affectedCultivators} tu sĩ; dự trữ và độ ẩn kín đều đang an toàn.` };
+      }
+      return undefined;
+    };
+    const ritual = chooseRitual();
+    if (ritual) runAutonomousImmortalCommand(state, events, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: ritual.ritualId, officiantId: ritualOfficiant.id }, "Cử hành nghi thức tiên gia", ritual.reason, [ritualOfficiant.id]);
+  }
+
+  family = state.families[FAMILY_ID];
+  const favorReserve = family.immortalPath.spiritFieldLevel < 5 ? spiritFieldFavorRequirement(family.immortalPath.spiritFieldLevel + 1) : 0;
+  const fallbackVeil = ritualOfficiant ? immortalRitualQuote(state, "veil_heaven", ritualOfficiant.id) : undefined;
+  const savingForVeil = Boolean(fallbackVeil?.canPerform && family.spiritFood >= totalDemand * 12 + fallbackVeil.spiritFoodCost && family.immortalPath.favor >= favorReserve + fallbackVeil.favorCost);
+  if (family.immortalPath.visibility >= 65 && family.immortalPath.favor >= favorReserve + 1 && !savingForVeil) {
+    family.immortalPath.favor = round2(family.immortalPath.favor - 1);
+    family.immortalPath.visibility = Math.max(0, family.immortalPath.visibility - 2);
+    events.push(event(state, "IMMORTAL_VISIBILITY_MITIGATED", { favorCost: 1, favorReserve, visibility: family.immortalPath.visibility, autonomous: true }));
+  }
+
   const untested = Object.values(state.characters).filter(person => person.status === "alive" && !isPlayerControlled(state, person.id) && person.householdRole === "clan_member" && !person.spiritualAptitudeRevealed && age(person, state.clock.totalMonths) >= 12)
     .sort((a, b) => age(a, state.clock.totalMonths) - age(b, state.clock.totalMonths) || b.attributes.luck - a.attributes.luck || b.attributes.loyalty - a.attributes.loyalty)[0];
   const currentDemand = Object.values(state.characters).filter(person => person.status === "alive" && person.cultivation).reduce((sum, person) => sum + spiritFoodDemand(person), 0);
@@ -2305,6 +2340,7 @@ export function execute(state: GameState, command: GameCommand): CommandResult {
   if (command.type === "START_CULTIVATION") return startCultivation(state, command.characterId, command.affiliation);
   if (command.type === "SET_CULTIVATION_DUTY") return setCultivationDuty(state, command.characterId, command.duty);
   if (command.type === "START_CULTIVATION_BREAKTHROUGH") return startCultivationBreakthrough(state, command.characterId);
+  if (command.type === "PERFORM_IMMORTAL_RITUAL") return performImmortalRitual(state, command.ritualId, command.officiantId);
   if (command.type === "BUILD_SPIRIT_FIELD") return buildSpiritField(state);
   if (command.type === "SET_OCCUPATION") return setOccupation(state, command.characterId, command.occupation);
   if (command.type === "SET_ALL_OCCUPATIONS") return setAllOccupations(state, command.occupation);
@@ -2697,6 +2733,109 @@ function startCultivationBreakthrough(input: GameState, id: CharacterId): Comman
   return succeed(state, [event(state, "CULTIVATION_BREAKTHROUGH_STARTED", { characterId: id, targetRealm: target.realm, targetLayer: target.layer, days: target.days, cost: target.cost, risk: target.risk })]);
 }
 
+export type ImmortalRitualQuote = {
+  ritualId: ImmortalRitualId;
+  officiantId?: CharacterId;
+  spiritFoodCost: number;
+  favorCost: number;
+  visibilityDelta: number;
+  cooldownMonths: number;
+  remainingCooldownMonths: number;
+  concealment?: number;
+  mortalFoodGain?: number;
+  cultivationProgressGain?: number;
+  cultivationStabilityGain?: number;
+  affectedCultivators: number;
+  canPerform: boolean;
+  blockCode?: "path_locked" | "spirit_field_required" | "invalid_officiant" | "officiant_unavailable" | "ritual_cooldown" | "insufficient_spirit_food" | "insufficient_favor" | "veil_not_needed";
+};
+
+export function immortalRitualQuote(input: GameState, ritualId: ImmortalRitualId, officiantId?: CharacterId): ImmortalRitualQuote {
+  const family = input.families[FAMILY_ID]; const path = family.immortalPath;
+  const officiant = officiantId ? input.characters[officiantId] : undefined;
+  const residentCultivators = Object.values(input.characters).filter(person =>
+    person.status === "alive" && person.householdRole === "clan_member" && person.cultivation?.affiliation === "clan" && !person.cultivation.breakthrough,
+  );
+  const officiantPower = officiant?.cultivation ? cultivationPower(officiant) : 0;
+  const spiritFoodCost = ritualId === "veil_heaven" ? 8 : ritualId === "bless_harvest" ? 12 : 10 + residentCultivators.length * 2;
+  const favorCost = ritualId === "veil_heaven" ? 2 : ritualId === "dao_communion" ? 3 : 0;
+  const concealment = ritualId === "veil_heaven" ? Math.min(30, 12 + Math.floor(officiantPower * 2)) : undefined;
+  const mortalFoodGain = ritualId === "bless_harvest" ? Math.ceil(monthlyFoodDemand(input) * 1.5 + path.spiritFieldLevel * 20) : undefined;
+  const cultivationProgressGain = ritualId === "dao_communion" ? round2(4 + officiantPower * 1.5) : undefined;
+  const cultivationStabilityGain = ritualId === "dao_communion" ? 6 : undefined;
+  const visibilityDelta = ritualId === "veil_heaven" ? -Math.min(path.visibility, concealment ?? 0) : ritualId === "bless_harvest" ? 6 : 8;
+  const remainingCooldownMonths = path.lastRitualMonth === undefined ? 0 : Math.max(0, IMMORTAL_RITUAL_COOLDOWN_MONTHS - (input.clock.totalMonths - path.lastRitualMonth));
+  let blockCode: ImmortalRitualQuote["blockCode"];
+  if (!path.unlocked) blockCode = "path_locked";
+  else if (path.spiritFieldLevel < 1) blockCode = "spirit_field_required";
+  else if (!officiant || officiant.status !== "alive" || officiant.householdRole !== "clan_member" || officiant.cultivation?.affiliation !== "clan") blockCode = "invalid_officiant";
+  else if (officiant.cultivation.breakthrough || officiant.cultivation.daoInjuryMonths > 0 || officiant.cultivation.stability < 60) blockCode = "officiant_unavailable";
+  else if (remainingCooldownMonths > 0) blockCode = "ritual_cooldown";
+  else if (ritualId === "veil_heaven" && path.visibility <= 0) blockCode = "veil_not_needed";
+  else if (family.spiritFood < spiritFoodCost) blockCode = "insufficient_spirit_food";
+  else if (path.favor < favorCost) blockCode = "insufficient_favor";
+  return {
+    ritualId, officiantId, spiritFoodCost, favorCost, visibilityDelta,
+    cooldownMonths: IMMORTAL_RITUAL_COOLDOWN_MONTHS, remainingCooldownMonths,
+    concealment, mortalFoodGain, cultivationProgressGain, cultivationStabilityGain,
+    affectedCultivators: residentCultivators.length, canPerform: !blockCode, blockCode,
+  };
+}
+
+function performImmortalRitual(input: GameState, ritualId: ImmortalRitualId, officiantId: CharacterId): CommandResult {
+  const quote = immortalRitualQuote(input, ritualId, officiantId);
+  if (!quote.canPerform) {
+    const failures: Record<NonNullable<ImmortalRitualQuote["blockCode"]>, [string, string]> = {
+      path_locked: ["IMMORTAL_PATH_LOCKED", "Gia tộc chưa mở tiên lộ."],
+      spirit_field_required: ["SPIRIT_FIELD_REQUIRED", "Nghi thức tiên gia cần ít nhất linh điền cấp một làm đàn tràng."],
+      invalid_officiant: ["INVALID_RITUAL_OFFICIANT", "Chủ lễ phải là tu sĩ tại gia còn sống."],
+      officiant_unavailable: ["RITUAL_OFFICIANT_UNAVAILABLE", "Chủ lễ cần ổn định từ 60, không đạo thương và không đang phá cảnh."],
+      ritual_cooldown: ["IMMORTAL_RITUAL_COOLDOWN", `Đạo đàn cần tĩnh dưỡng thêm ${quote.remainingCooldownMonths} tháng.`],
+      insufficient_spirit_food: ["INSUFFICIENT_SPIRIT_FOOD", `Nghi thức cần ${quote.spiritFoodCost} linh thực.`],
+      insufficient_favor: ["INSUFFICIENT_IMMORTAL_FAVOR", `Nghi thức cần ${quote.favorCost} favor.`],
+      veil_not_needed: ["VEIL_NOT_NEEDED", "Tiên khí hiện đã hoàn toàn ẩn kín."],
+    };
+    const [code, message] = failures[quote.blockCode!];
+    return fail(input, code, message);
+  }
+  const state = clone(input); const family = state.families[FAMILY_ID]; const path = family.immortalPath;
+  const officiant = state.characters[officiantId]!; const cultivation = officiant.cultivation!;
+  family.spiritFood = round2(family.spiritFood - quote.spiritFoodCost);
+  path.favor = round2(path.favor - quote.favorCost);
+  path.visibility = Math.max(0, Math.min(100, round2(path.visibility + quote.visibilityDelta)));
+  path.lastRitualMonth = state.clock.totalMonths;
+  cultivation.stability = Math.max(0, cultivation.stability - (ritualId === "dao_communion" ? 6 : 4));
+  let title: string; let description: string; let eventType: string;
+  if (ritualId === "veil_heaven") {
+    title = "Thiên cơ quy ẩn";
+    description = `${nameOf(officiant)} chủ trì Tàng Thiên Mạc, ép tiên khí của gia tộc chìm khỏi ánh mắt ngoại đạo.`;
+    eventType = "IMMORTAL_RITUAL_VEIL_PERFORMED";
+  } else if (ritualId === "bless_harvest") {
+    family.food = round2(family.food + (quote.mortalFoodGain ?? 0));
+    family.morality = Math.min(100, round2(family.morality + 1));
+    family.prestige = round2(family.prestige + 1);
+    title = "Linh vũ xuống phàm";
+    description = `${nameOf(officiant)} dẫn linh vũ tưới ruộng phàm, đổi thiên cơ hiển lộ lấy ${quote.mortalFoodGain} lương thực.`;
+    eventType = "IMMORTAL_RITUAL_HARVEST_BLESSED";
+  } else {
+    for (const person of Object.values(state.characters)) {
+      if (person.status !== "alive" || person.householdRole !== "clan_member" || person.cultivation?.affiliation !== "clan" || person.cultivation.breakthrough) continue;
+      person.cultivation.progress = round2(person.cultivation.progress + (quote.cultivationProgressGain ?? 0));
+      if (person.id !== officiantId) person.cultivation.stability = Math.min(100, round2(person.cultivation.stability + (quote.cultivationStabilityGain ?? 0)));
+    }
+    path.legacy = round2(path.legacy + 1);
+    title = "Cộng minh đạo đàn";
+    description = `${nameOf(officiant)} khai đàn cộng minh, đồng thời dẫn dắt ${quote.affectedCultivators} tu sĩ tại gia lĩnh ngộ.`;
+    eventType = "IMMORTAL_RITUAL_DAO_COMMUNION";
+  }
+  history(state, "major_event", title, description, [officiantId], 4);
+  return succeed(state, [event(state, eventType, {
+    ritualId, officiantId, spiritFoodCost: quote.spiritFoodCost, favorCost: quote.favorCost,
+    visibilityDelta: quote.visibilityDelta, mortalFoodGain: quote.mortalFoodGain,
+    cultivationProgressGain: quote.cultivationProgressGain, affectedCultivators: quote.affectedCultivators,
+  })]);
+}
+
 function buildSpiritField(input: GameState): CommandResult {
   const family = input.families[FAMILY_ID]; const level = family.immortalPath.spiritFieldLevel;
   if (!family.immortalPath.unlocked) return fail(input, "IMMORTAL_PATH_LOCKED", "The family must first establish an immortal connection.");
@@ -3007,6 +3146,7 @@ export function assertInvariants(state: GameState): void {
   if (family && Object.values(family.vocationalTraditions).some(track => !Number.isFinite(track.xp) || !Number.isFinite(track.totalXp) || !Number.isInteger(track.level) || track.xp < 0 || track.totalXp < 0 || track.level < 0 || track.level > 5)) throw new Error("Family vocational traditions are invalid.");
   if (family && !RANK_ORDER.includes(family.lineage.highestMartialRank)) throw new Error("Family martial lineage is invalid.");
   if (family && (!family.immortalPath || family.immortalPath.spiritFieldLevel < 0 || family.immortalPath.spiritFieldLevel > 5 || family.immortalPath.favor < 0 || family.immortalPath.favor > 100 || family.immortalPath.visibility < 0 || family.immortalPath.visibility > 100)) throw new Error("Family immortal path is invalid.");
+  if (family?.immortalPath.lastRitualMonth !== undefined && (!Number.isInteger(family.immortalPath.lastRitualMonth) || family.immortalPath.lastRitualMonth < 0 || family.immortalPath.lastRitualMonth > state.clock.totalMonths)) throw new Error("Family immortal ritual cadence is invalid.");
   if (state.world && Object.values(state.world.factions).some(faction => faction.relation < -100 || faction.relation > 100 || faction.power < 0 || faction.secrecy < 0 || faction.secrecy > 100)) throw new Error("World faction state is invalid.");
   if (state.perspective && !state.world.regions.some(region => region.id === state.perspective.locationId)) throw new Error("Player perspective has an invalid location.");
   if (state.perspective?.mode === "character" && (!state.perspective.controlledCharacterId || state.characters[state.perspective.controlledCharacterId]?.status !== "alive")) throw new Error("Character perspective requires a living controlled character.");

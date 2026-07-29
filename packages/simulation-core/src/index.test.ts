@@ -959,6 +959,56 @@ describe("simulation core", () => {
     expect(result.emittedEvents.some(item => item.type === "SPIRIT_FOOD_PRODUCED")).toBe(true);
   });
 
+  it("turns immortal rituals into costly, cooldown-bound interventions across both realms", () => {
+    const prepare = (seed: string) => {
+      const state = createGame(seed); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+      family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 2, favor: 30, visibility: 70, legacy: 5 };
+      family.spiritFood = 100;
+      state.characters[id].spiritualAptitude = "medium";
+      state.characters[id].cultivation = { realm: "qi_sensing", layer: 0, progress: 4, duty: "cultivate", affiliation: "clan", stability: 90, shortageMonths: 0, daoInjuryMonths: 0 };
+      return { state, id, family };
+    };
+
+    let prepared = prepare("ritual-veil");
+    let result = execute(prepared.state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "veil_heaven", officiantId: prepared.id });
+    expect(result.success).toBe(true);
+    expect(result.state.families[result.state.playerFamilyId]).toMatchObject({ spiritFood: 92, immortalPath: { favor: 28, visibility: 56, lastRitualMonth: 0 } });
+    expect(result.state.characters[prepared.id].cultivation!.stability).toBe(86);
+    expect(result.emittedEvents.some(item => item.type === "IMMORTAL_RITUAL_VEIL_PERFORMED")).toBe(true);
+    expect(execute(result.state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "bless_harvest", officiantId: prepared.id }).errors[0]?.code).toBe("IMMORTAL_RITUAL_COOLDOWN");
+
+    prepared = prepare("ritual-harvest");
+    const foodBefore = prepared.family.food;
+    result = execute(prepared.state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "bless_harvest", officiantId: prepared.id });
+    expect(result.success).toBe(true);
+    expect(result.state.families[result.state.playerFamilyId].food).toBeGreaterThan(foodBefore);
+    expect(result.state.families[result.state.playerFamilyId].immortalPath.visibility).toBe(76);
+    expect(result.emittedEvents.some(item => item.type === "IMMORTAL_RITUAL_HARVEST_BLESSED")).toBe(true);
+
+    prepared = prepare("ritual-communion");
+    const studentId = characterId("gia-bao");
+    prepared.state.characters[studentId].spiritualAptitude = "low";
+    prepared.state.characters[studentId].cultivation = { realm: "awakening", layer: 0, progress: 1, duty: "cultivate", affiliation: "clan", stability: 70, shortageMonths: 0, daoInjuryMonths: 0 };
+    result = execute(prepared.state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "dao_communion", officiantId: prepared.id });
+    expect(result.success).toBe(true);
+    expect(result.state.families[result.state.playerFamilyId]).toMatchObject({ spiritFood: 86, immortalPath: { favor: 27, visibility: 78, legacy: 6 } });
+    expect(result.state.characters[prepared.id].cultivation!.progress).toBeGreaterThan(4);
+    expect(result.state.characters[prepared.id].cultivation!.stability).toBe(84);
+    expect(result.state.characters[studentId].cultivation!.stability).toBe(76);
+    expect(result.emittedEvents.some(item => item.type === "IMMORTAL_RITUAL_DAO_COMMUNION")).toBe(true);
+  });
+
+  it("requires a stable resident cultivator and a spirit field to lead an immortal ritual", () => {
+    const state = createGame("ritual-gates"); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
+    family.immortalPath.unlocked = true; family.spiritFood = 100; family.immortalPath.favor = 30;
+    state.characters[id].cultivation = { realm: "awakening", layer: 0, progress: 0, duty: "sect_service", affiliation: "sect", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    expect(execute(state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "bless_harvest", officiantId: id }).errors[0]?.code).toBe("SPIRIT_FIELD_REQUIRED");
+    family.immortalPath.spiritFieldLevel = 1;
+    expect(execute(state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "bless_harvest", officiantId: id }).errors[0]?.code).toBe("INVALID_RITUAL_OFFICIANT");
+    state.characters[id].cultivation.affiliation = "clan"; state.characters[id].cultivation.stability = 40;
+    expect(execute(state, { type: "PERFORM_IMMORTAL_RITUAL", ritualId: "bless_harvest", officiantId: id }).errors[0]?.code).toBe("RITUAL_OFFICIANT_UNAVAILABLE");
+  });
+
   it("applies the same Favor and realm gates to manual spirit-field construction", () => {
     const state = createGame("manual-field-gates"); const id = characterId("duc-binh"); const family = state.families[state.playerFamilyId];
     family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 1, favor: 15, visibility: 0, legacy: 0 }; family.treasury = 20_000; family.contributionTreasury = 2_000;
@@ -1270,6 +1320,20 @@ describe("simulation core", () => {
     const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
     expect(result.state.characters[id].cultivation?.duty).toBe("conceal");
     expect(result.state.families[result.state.playerFamilyId].immortalPath.visibility).toBeLessThan(70);
+  });
+
+  it("has Full Autonomy invoke a costly veil when immortal visibility becomes dangerous", () => {
+    const state = createGame("autonomous-ritual-veil"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.governanceMode = "full_autonomy"; family.stewardAutomationEnabled = true; family.activeStrategy = "prosperity";
+    family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 2, favor: 40, visibility: 90, legacy: 5 };
+    family.spiritFood = 100; family.food = 100_000; family.treasury = 100_000;
+    state.characters[id].spiritualAptitude = "medium";
+    state.characters[id].cultivation = { realm: "qi_sensing", layer: 0, progress: 0, duty: "guard", affiliation: "clan", stability: 100, shortageMonths: 0, daoInjuryMonths: 0 };
+    const result = execute(state, { type: "ADVANCE_TIME", months: 1 });
+    const ritual = result.emittedEvents.find(item => item.type === "IMMORTAL_RITUAL_VEIL_PERFORMED");
+    expect(ritual?.payload).toMatchObject({ ritualId: "veil_heaven", autonomous: true });
+    expect(result.state.families[result.state.playerFamilyId].decisionLog.some(item => item.action === "Cử hành nghi thức tiên gia")).toBe(true);
+    expect(result.state.families[result.state.playerFamilyId].immortalPath.visibility).toBeLessThan(75);
   });
 
   it("reserves Favor needed for the next spirit-field level while mitigating visibility", () => {

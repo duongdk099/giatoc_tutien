@@ -96,6 +96,7 @@ export interface ImmortalSanctumSceneProps {
   day: number;
   recentEvents?: DomainEvent[];
   strongestCultivatorId?: CharacterId;
+  ritualOfficiantId?: CharacterId;
   busy?: boolean;
   onCommand?: (command: GameCommand) => void;
 }
@@ -385,6 +386,9 @@ const visualEventLabels: Record<string, { label: string; tone: "good" | "warning
   CULTIVATION_BREAKTHROUGH_FAILED: { label: "Phá cảnh thất bại", tone: "warning" },
   IMMORTAL_PRESSURE_SUFFERED: { label: "Ngoại áp vừa giáng xuống", tone: "warning" },
   IMMORTAL_THREAT_DETERRED: { label: "Trận pháp đẩy lui uy hiếp", tone: "spirit" },
+  IMMORTAL_RITUAL_VEIL_PERFORMED: { label: "Tàng Thiên Mạc đang phủ xuống", tone: "spirit" },
+  IMMORTAL_RITUAL_HARVEST_BLESSED: { label: "Linh vũ đang rơi xuống phàm điền", tone: "good" },
+  IMMORTAL_RITUAL_DAO_COMMUNION: { label: "Đạo đàn cộng minh toàn tộc", tone: "spirit" },
   PERSONAL_ACTION_STARTED: { label: "Hành động cá nhân bắt đầu", tone: "neutral" },
   PERSONAL_ACTION_COMPLETED: { label: "Hành động cá nhân hoàn tất", tone: "good" },
   PERSONAL_EVENT_TRIGGERED: { label: "Biến cố cá nhân xuất hiện", tone: "warning" },
@@ -729,6 +733,9 @@ export function buildImmortalSanctumThreeScene(data: ImmortalSanctumSceneProps):
   const eventTypes = new Set((data.recentEvents ?? []).slice(-12).map(item => item.type));
   const breakthrough = eventTypes.has("CULTIVATION_BREAKTHROUGH_SUCCEEDED");
   const backlash = eventTypes.has("CULTIVATION_BREAKTHROUGH_FAILED") || eventTypes.has("IMMORTAL_PRESSURE_SUFFERED");
+  const activeRitual = eventTypes.has("IMMORTAL_RITUAL_VEIL_PERFORMED") ? "veil_heaven"
+    : eventTypes.has("IMMORTAL_RITUAL_HARVEST_BLESSED") ? "bless_harvest"
+      : eventTypes.has("IMMORTAL_RITUAL_DAO_COMMUNION") ? "dao_communion" : undefined;
   scene.add(new THREE.HemisphereLight(0x9de0d5, 0x102322, data.unlocked ? 1.6 : 0.72));
   const moon = new THREE.DirectionalLight(0xa7d8ff, 1.55);
   moon.position.set(-4, 8, 5);
@@ -785,7 +792,35 @@ export function buildImmortalSanctumThreeScene(data: ImmortalSanctumSceneProps):
   }
   const particles = addAmbientParticles(scene, data.unlocked ? 90 + data.spiritFieldLevel * 18 : 28, Math.round(data.visibility * 13 + data.favor * 7), data.unlocked ? 0x7ce3cf : 0x8d969b);
   scene.add(particles);
-  scene.userData = { mode: "immortal", cultivators: cultivators.length, spiritFieldLevel: data.spiritFieldLevel, threats: threats.length, visualEventCount: eventTypes.size, features: ["floating-island", "rigged-cultivators", "cultivation-array", "spirit-field", "visibility-pressure", "visual-event-vfx"] };
+  const ritualAura = new THREE.Group();
+  const ritualMotes: THREE.Mesh[] = [];
+  if (activeRitual) {
+    const ritualColor = activeRitual === "veil_heaven" ? 0x7188e8 : activeRitual === "bless_harvest" ? 0x85dfa3 : 0x77ead2;
+    for (let index = 0; index < 3; index += 1) {
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(2.15 + index * 0.42, 0.028 + index * 0.006, 8, 72),
+        new THREE.MeshBasicMaterial({ color: ritualColor, transparent: true, opacity: 0.62 - index * 0.13 }),
+      );
+      halo.rotation.x = Math.PI / 2 + (activeRitual === "veil_heaven" ? index * 0.22 : 0);
+      halo.position.y = 1.35 + index * 0.32;
+      ritualAura.add(halo);
+    }
+    for (let index = 0; index < 18; index += 1) {
+      const mote = new THREE.Mesh(
+        activeRitual === "bless_harvest" ? new THREE.CapsuleGeometry(0.025, 0.14, 3, 5) : new THREE.SphereGeometry(0.045 + (index % 3) * 0.012, 7, 5),
+        new THREE.MeshBasicMaterial({ color: ritualColor, transparent: true, opacity: 0.78 }),
+      );
+      const angle = index / 18 * Math.PI * 2;
+      mote.position.set(Math.cos(angle) * (1.2 + index % 4 * 0.55), 0.8 + index % 6 * 0.48, Math.sin(angle) * (1.2 + index % 4 * 0.55));
+      ritualAura.add(mote);
+      ritualMotes.push(mote);
+    }
+    const ritualLight = new THREE.PointLight(ritualColor, 2.5, 9);
+    ritualLight.position.set(0, 2.2, 0);
+    ritualAura.add(ritualLight);
+    scene.add(ritualAura);
+  }
+  scene.userData = { mode: "immortal", cultivators: cultivators.length, spiritFieldLevel: data.spiritFieldLevel, threats: threats.length, activeRitual, visualEventCount: eventTypes.size, features: ["floating-island", "rigged-cultivators", "cultivation-array", "spirit-field", "visibility-pressure", "ritual-vfx", "visual-event-vfx"] };
   return {
     scene, camera, target, interactive,
     animate: elapsed => {
@@ -805,6 +840,15 @@ export function buildImmortalSanctumThreeScene(data: ImmortalSanctumSceneProps):
       threats.forEach((threat, index) => {
         const angle = -elapsed * 0.16 + index;
         threat.position.set(Math.cos(angle) * 4.25, 1.1 + Math.sin(elapsed * 1.3 + index) * 0.35, Math.sin(angle) * 4.25);
+      });
+      ritualAura.rotation.y = elapsed * (activeRitual === "veil_heaven" ? -0.28 : 0.38);
+      ritualMotes.forEach((mote, index) => {
+        if (activeRitual === "bless_harvest") {
+          mote.position.y = 0.65 + ((index * 0.37 - elapsed * 0.7) % 3.4 + 3.4) % 3.4;
+        } else {
+          mote.position.y += Math.sin(elapsed * 1.8 + index) * 0.0015;
+          mote.scale.setScalar(0.82 + Math.sin(elapsed * 2.2 + index) * 0.2);
+        }
       });
       particles.rotation.y = elapsed * 0.015;
     },
@@ -1449,7 +1493,11 @@ export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
     { id: "cultivation-breakthrough", label: "Bế quan phá cảnh", detail: "Đẩy tu sĩ mạnh nhất lên cảnh giới mới" },
     { id: "duty:guard", label: "Cử trấn thủ", detail: "Tăng sức mạnh bảo hộ gia tộc" },
     { id: "duty:spirit_farming", label: "Cử trông linh điền", detail: "Tăng sản lượng linh thực" },
-  ] : focus.includes("Linh thạch") || focus.includes("Trận nhãn") || focus.includes("Tụ linh trận") ? [
+  ] : focus.includes("Đạo tâm") && props.ritualOfficiantId ? [
+    { id: "ritual:dao_communion", label: "Mở đạo đàn", detail: "Cộng minh tu vi của toàn bộ tu sĩ tại gia" },
+    { id: "ritual:veil_heaven", label: "Che thiên cơ", detail: "Dùng Tàng Thiên Mạc hạ độ hiển lộ" },
+  ] : (focus.includes("Linh thạch") || focus.includes("Tụ linh trận")) && props.ritualOfficiantId ? [
+    { id: "ritual:bless_harvest", label: "Gọi linh vũ", detail: "Đổi linh thực lấy lương phàm và độ hiển lộ" },
     { id: "build:spirit_field", label: "Mở rộng linh điền", detail: "Tăng sản lượng và sức chứa linh khí" },
     { id: "duty:guard", label: "Gia cố trận pháp", detail: "Điều tu sĩ mạnh nhất về trấn thủ" },
   ] : [];
@@ -1457,6 +1505,7 @@ export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
     if (action.id === "cultivation-breakthrough" && props.strongestCultivatorId) props.onCommand?.({ type: "START_CULTIVATION_BREAKTHROUGH", characterId: props.strongestCultivatorId });
     else if (action.id === "duty:guard" && props.strongestCultivatorId) props.onCommand?.({ type: "SET_CULTIVATION_DUTY", characterId: props.strongestCultivatorId, duty: "guard" });
     else if (action.id === "duty:spirit_farming" && props.strongestCultivatorId) props.onCommand?.({ type: "SET_CULTIVATION_DUTY", characterId: props.strongestCultivatorId, duty: "spirit_farming" });
+    else if (action.id.startsWith("ritual:") && props.ritualOfficiantId) props.onCommand?.({ type: "PERFORM_IMMORTAL_RITUAL", ritualId: action.id.slice(7) as "veil_heaven" | "bless_harvest" | "dao_communion", officiantId: props.ritualOfficiantId });
     else if (action.id === "build:spirit_field") props.onCommand?.({ type: "BUILD_SPIRIT_FIELD" });
   };
   return <div className="game-stage game-stage--immortal">

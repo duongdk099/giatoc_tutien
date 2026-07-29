@@ -3,7 +3,7 @@ import { characterId } from "../../domain-common/src/index.js";
 import { createGame, execute } from "../../simulation-core/src/index.js";
 import {
   housingCapacity, selectCharacterBenefits, selectCultivationCandidates, selectFamilySummary,
-  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectPersonalLife, selectProjectDevelopment, selectWorldMap,
+  selectActionCenter, selectAnalyticsSeries, selectGenealogyModel, selectGuardianAssessment, selectImmortalJourney, selectImmortalRituals, selectPersonalLife, selectProjectDevelopment, selectWorldMap,
 } from "./index.js";
 
 describe("game read model", () => {
@@ -75,6 +75,21 @@ describe("game read model", () => {
       currentIndex: 4, hasTested: true, hasCultivator: false,
       nextAction: "Chọn người có linh căn để khai linh tại gia hoặc vào tông môn.",
     });
+  });
+
+  it("quotes the asymmetric payoff, costs and lock reasons of immortal rituals", () => {
+    const state = createGame("ui-rituals"); const family = state.families[state.playerFamilyId]; const id = characterId("duc-binh");
+    family.immortalPath = { unlocked: true, aptitudeTestingUnlocked: true, initiationMethodUnlocked: true, spiritFieldLevel: 2, favor: 30, visibility: 65, legacy: 3 };
+    family.spiritFood = 100;
+    state.characters[id].cultivation = { realm: "qi_sensing", layer: 0, progress: 0, duty: "cultivate", affiliation: "clan", stability: 90, shortageMonths: 0, daoInjuryMonths: 0 };
+    let view = selectImmortalRituals(state);
+    expect(view.selectedOfficiantId).toBe(id);
+    expect(view.rituals.find(item => item.ritualId === "veil_heaven")).toMatchObject({ canPerform: true, favorCost: 2, payoff: "Giảm 14 hiển lộ" });
+    expect(view.rituals.find(item => item.ritualId === "bless_harvest")?.mortalFoodGain).toBeGreaterThan(0);
+    expect(view.rituals.find(item => item.ritualId === "dao_communion")).toMatchObject({ canPerform: true, affectedCultivators: 1 });
+    state.families[state.playerFamilyId].immortalPath.lastRitualMonth = state.clock.totalMonths;
+    view = selectImmortalRituals(state);
+    expect(view.rituals.every(item => item.blockReason === "Đạo đàn cần tĩnh dưỡng thêm 3 tháng.")).toBe(true);
   });
 
   it("builds an action center with routeable critical and opportunity items", () => {

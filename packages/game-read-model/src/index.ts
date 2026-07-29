@@ -1,8 +1,8 @@
 import type {
-  CharacterId, CharacterState, CultivationDuty, FamilyAnnualSnapshot, FamilyProjectId, GameCommand, GameState, MartialRank, Occupation, PersonalActionType,
+  CharacterId, CharacterState, CultivationDuty, FamilyAnnualSnapshot, FamilyProjectId, GameCommand, GameState, ImmortalRitualId, MartialRank, Occupation, PersonalActionType,
 } from "../../domain-common/src/index.js";
 import {
-  autonomousProjectPlan, cultivationBreakthroughQuote, cultivationInitiationQuote, familyProjectQuote,
+  autonomousProjectPlan, cultivationBreakthroughQuote, cultivationInitiationQuote, familyProjectQuote, immortalRitualQuote,
 } from "../../simulation-core/src/index.js";
 
 export const MARTIAL_RANK_ORDER: MartialRank[] = [
@@ -264,6 +264,63 @@ export function selectImmortalJourney(state: GameState) {
       : !hasVerified ? "Chọn người điều tra manh mối cho tới khi được xác thực."
         : "Chọn đại diện và cách tiếp xúc cơ hội đã xác thực.";
   return { steps, nextAction, currentIndex, hasIntel, hasVerified, hasResolvedContact, hasTested, hasCultivator };
+}
+
+const IMMORTAL_RITUAL_IDS: ImmortalRitualId[] = ["veil_heaven", "bless_harvest", "dao_communion"];
+const IMMORTAL_RITUAL_COPY: Record<ImmortalRitualId, { name: string; domain: string; description: string; tradeoff: string }> = {
+  veil_heaven: {
+    name: "Tàng Thiên Mạc", domain: "Ẩn tiên",
+    description: "Dùng linh lực và nhân tình tông môn che dấu khí cơ, hạ nguy cơ bị ngoại đạo chú ý.",
+    tradeoff: "An toàn hơn nhưng chủ lễ hao ổn định và gia tộc mất favor.",
+  },
+  bless_harvest: {
+    name: "Linh Vũ Ban Phúc", domain: "Tiên giáng phàm",
+    description: "Dẫn linh vũ xuống ruộng phàm, cứu kho lương bằng tài nguyên vốn dành cho tu hành.",
+    tradeoff: "Nuôi sống phàm nhân nhanh nhưng làm tiên khí hiển lộ.",
+  },
+  dao_communion: {
+    name: "Đạo Đàn Cộng Minh", domain: "Truyền đạo",
+    description: "Cho toàn bộ tu sĩ tại gia cùng cộng minh, đổi linh thực lấy lĩnh ngộ đồng loạt.",
+    tradeoff: "Tiến cảnh nhanh nhưng tiêu favor, tăng hiển lộ và làm chủ lễ mệt mỏi.",
+  },
+};
+
+const IMMORTAL_RITUAL_BLOCK_NAMES: Record<string, string> = {
+  path_locked: "Gia tộc chưa mở tiên lộ.",
+  spirit_field_required: "Cần linh điền cấp 1 để dựng đạo đàn.",
+  invalid_officiant: "Cần một tu sĩ tại gia làm chủ lễ.",
+  officiant_unavailable: "Chủ lễ cần ổn định từ 60, không đạo thương và không đang phá cảnh.",
+  insufficient_spirit_food: "Không đủ linh thực.",
+  insufficient_favor: "Không đủ favor.",
+  veil_not_needed: "Tiên khí đang hoàn toàn ẩn kín.",
+};
+
+export function selectImmortalRituals(state: GameState, officiantId?: CharacterId) {
+  const officiants = Object.values(state.characters)
+    .filter(person => person.status === "alive" && person.householdRole === "clan_member" && person.cultivation?.affiliation === "clan")
+    .sort((a, b) => {
+      const unavailableA = Number(Boolean(a.cultivation?.breakthrough) || (a.cultivation?.daoInjuryMonths ?? 0) > 0 || (a.cultivation?.stability ?? 0) < 60);
+      const unavailableB = Number(Boolean(b.cultivation?.breakthrough) || (b.cultivation?.daoInjuryMonths ?? 0) > 0 || (b.cultivation?.stability ?? 0) < 60);
+      return unavailableA - unavailableB || (b.cultivation?.layer ?? 0) - (a.cultivation?.layer ?? 0) || (b.cultivation?.progress ?? 0) - (a.cultivation?.progress ?? 0);
+    });
+  const selectedOfficiantId = officiantId && officiants.some(person => person.id === officiantId) ? officiantId : officiants[0]?.id;
+  return {
+    officiants,
+    selectedOfficiantId,
+    rituals: IMMORTAL_RITUAL_IDS.map(ritualId => {
+      const quote = immortalRitualQuote(state, ritualId, selectedOfficiantId);
+      const copy = IMMORTAL_RITUAL_COPY[ritualId];
+      const payoff = ritualId === "veil_heaven"
+        ? `Giảm ${Math.abs(quote.visibilityDelta)} hiển lộ`
+        : ritualId === "bless_harvest"
+          ? `Nhận ${quote.mortalFoodGain ?? 0} lương phàm`
+          : `+${quote.cultivationProgressGain ?? 0} tiến độ · +${quote.cultivationStabilityGain ?? 0} ổn định cho ${quote.affectedCultivators} tu sĩ`;
+      const blockReason = quote.blockCode === "ritual_cooldown"
+        ? `Đạo đàn cần tĩnh dưỡng thêm ${quote.remainingCooldownMonths} tháng.`
+        : quote.blockCode ? IMMORTAL_RITUAL_BLOCK_NAMES[quote.blockCode] : undefined;
+      return { ...copy, ...quote, payoff, blockReason };
+    }),
+  };
 }
 
 export function selectOccupationCounts(state: GameState) {

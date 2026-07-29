@@ -11,7 +11,7 @@ const governanceName: Record<GovernanceMode, string> = { manual: "Thủ công", 
 const strategyName: Record<FamilyStrategy, string> = { survival: "Sinh tồn", prosperity: "Thương nghiệp", education: "Giáo dục", martial: "Võ bị" };
 
 export default function OverviewScreen() {
-  const { state, run, status, reports, lastAdvance } = useGameSession();
+  const { state, run, status, reports, events, lastAdvance } = useGameSession();
   if (!state) return null;
   const model = selectDashboardModel(state); const { family, guardian } = model;
   const busy = status === "running" || status === "cancelling";
@@ -21,7 +21,9 @@ export default function OverviewScreen() {
     <EstateScene population={model.population} cultivators={model.cultivators.length} martialTier={model.pillar ? martialTier(model.pillar) : 0}
       housingLevel={family.projects.housing} farmlandLevel={family.projects.farmland} caravanLevel={family.projects.caravan}
       academyLevel={family.projects.academy} trainingGroundLevel={family.projects.training_ground} spiritFieldLevel={family.immortalPath.spiritFieldLevel}
-      strategy={family.activeStrategy} month={state.clock.month} day={state.clock.day} busy={busy} onCommand={command => void run(command)} />
+      strategy={family.activeStrategy} month={state.clock.month} day={state.clock.day} foodMonths={model.foodMonths} recentEvents={events}
+      residents={model.living.map(person => ({ id: person.id, name: nameOf(person), occupation: person.occupation, martial: person.martialRank !== "ordinary", cultivationDuty: person.cultivation?.duty, unhealthy: person.healthConditions.length > 0 }))}
+      busy={busy} onCommand={command => void run(command)} />
     <div className="metric-grid">
       <Metric label="Nhân khẩu" value={`${model.population}/${model.capacity}`} sub={`${model.servants.length} người thuê`} trend={model.trends.population} />
       <Metric label="Ngân quỹ" value={format(family.treasury, 0)} sub={`Lương ${format(model.wages)}/tháng`} trend={model.trends.treasury} tone="gold" />

@@ -3,9 +3,12 @@ import * as THREE from "three";
 import type {
   CharacterId,
   CharacterState,
+  CultivationDuty,
+  DomainEvent,
   FamilyProjectId,
   FamilyStrategy,
   GameCommand,
+  Occupation,
   PersonalActionState,
   PersonalActionType,
   WorldEncounterState,
@@ -32,6 +35,7 @@ export interface ThreeLifeDioramaProps {
   action?: PersonalActionState;
   month: number;
   day: number;
+  recentEvents?: DomainEvent[];
   busy?: boolean;
   onAction?: (action: PersonalActionType) => void;
 }
@@ -49,8 +53,20 @@ export interface EstateSceneProps {
   strategy: "survival" | "prosperity" | "education" | "martial";
   month: number;
   day: number;
+  foodMonths?: number;
+  residents?: EstateResidentVisual[];
+  recentEvents?: DomainEvent[];
   busy?: boolean;
   onCommand?: (command: GameCommand) => void;
+}
+
+export interface EstateResidentVisual {
+  id: CharacterId;
+  name: string;
+  occupation?: Occupation;
+  martial: boolean;
+  cultivationDuty?: CultivationDuty;
+  unhealthy?: boolean;
 }
 
 export interface MartialArenaSceneProps {
@@ -62,6 +78,7 @@ export interface MartialArenaSceneProps {
   reputation: number;
   month: number;
   day: number;
+  recentEvents?: DomainEvent[];
   primaryFighterId?: CharacterId;
   busy?: boolean;
   onCommand?: (command: GameCommand) => void;
@@ -77,6 +94,7 @@ export interface ImmortalSanctumSceneProps {
   threatPower: number;
   month: number;
   day: number;
+  recentEvents?: DomainEvent[];
   strongestCultivatorId?: CharacterId;
   busy?: boolean;
   onCommand?: (command: GameCommand) => void;
@@ -148,18 +166,161 @@ function addAmbientParticles(scene: THREE.Scene, count: number, seed: number, co
   return new THREE.Points(geometry, material);
 }
 
+type HumanoidAction = "idle" | "walk" | "carry" | "farm" | "trade" | "study" | "heal" | "train" | "craft" | "cultivate" | "guard" | "celebrate" | "mourn" | "rest" | "socialize" | "investigate" | "spar";
+
+interface HumanoidRig {
+  scale: number;
+  torso: THREE.Group;
+  head: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  tool: THREE.Mesh;
+  bundle: THREE.Mesh;
+  book: THREE.Mesh;
+  aura: THREE.Mesh;
+  signal: THREE.Mesh;
+}
+
+const humanoidRigs = new WeakMap<THREE.Group, HumanoidRig>();
+
 function makePerson(color: number, scale = 1): THREE.Group {
   const person = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17 * scale, 0.46 * scale, 4, 8), new THREE.MeshStandardMaterial({ color, roughness: 0.72 }));
-  body.position.y = 0.48 * scale;
-  person.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17 * scale, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd7b38b, roughness: 0.9 }));
-  head.position.y = 0.98 * scale;
+  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.76 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd7b38b, roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x25201f, roughness: 1 });
+  const torso = new THREE.Group();
+  torso.position.y = 0.64 * scale;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.38 * scale, 0.52 * scale, 0.24 * scale), cloth);
+  torso.add(body);
+  person.add(torso);
+
+  const head = new THREE.Group();
+  head.position.y = 1.08 * scale;
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.18 * scale, 10, 8), skin));
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.185 * scale, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), dark);
+  hair.position.y = 0.04 * scale;
+  head.add(hair);
   person.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.175 * scale, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x25201f, roughness: 1 }));
-  hair.position.y = 1.02 * scale;
-  person.add(hair);
+
+  const limb = (x: number, y: number, length: number, width: number, material: THREE.Material) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x * scale, y * scale, 0);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width * scale, length * scale, width * scale), material);
+    mesh.position.y = -length * scale * 0.5;
+    pivot.add(mesh);
+    person.add(pivot);
+    return pivot;
+  };
+  const leftArm = limb(-0.26, 0.84, 0.48, 0.11, cloth);
+  const rightArm = limb(0.26, 0.84, 0.48, 0.11, cloth);
+  const leftLeg = limb(-0.11, 0.4, 0.45, 0.13, dark);
+  const rightLeg = limb(0.11, 0.4, 0.45, 0.13, dark);
+
+  const tool = new THREE.Mesh(new THREE.BoxGeometry(0.045 * scale, 0.72 * scale, 0.045 * scale), new THREE.MeshStandardMaterial({ color: 0x8a6541, roughness: 1 }));
+  tool.position.set(0, -0.48 * scale, 0.08 * scale);
+  tool.rotation.z = -0.28;
+  tool.visible = false;
+  rightArm.add(tool);
+  const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.48 * scale, 0.28 * scale, 0.28 * scale), new THREE.MeshStandardMaterial({ color: 0x9b6b3c, roughness: 1 }));
+  bundle.position.set(0, 0.58 * scale, 0.25 * scale);
+  bundle.visible = false;
+  person.add(bundle);
+  const book = new THREE.Mesh(new THREE.BoxGeometry(0.42 * scale, 0.06 * scale, 0.3 * scale), new THREE.MeshStandardMaterial({ color: 0xd0bd86, roughness: 0.9 }));
+  book.position.set(0, 0.63 * scale, 0.28 * scale);
+  book.visible = false;
+  person.add(book);
+  const aura = new THREE.Mesh(new THREE.TorusGeometry(0.42 * scale, 0.025 * scale, 7, 24), new THREE.MeshBasicMaterial({ color: 0x72d8c5, transparent: true, opacity: 0.68 }));
+  aura.rotation.x = Math.PI / 2;
+  aura.position.y = 0.05;
+  aura.visible = false;
+  person.add(aura);
+  const signal = new THREE.Mesh(new THREE.OctahedronGeometry(0.07 * scale, 0), new THREE.MeshBasicMaterial({ color: 0xf0c66e }));
+  signal.position.y = 1.48 * scale;
+  signal.visible = false;
+  person.add(signal);
+  humanoidRigs.set(person, { scale, torso, head, leftArm, rightArm, leftLeg, rightLeg, tool, bundle, book, aura, signal });
   return person;
+}
+
+function animatePerson(person: THREE.Group, action: HumanoidAction, elapsed: number, phase = 0, intensity = 1): void {
+  const rig = humanoidRigs.get(person);
+  if (!rig) return;
+  const time = elapsed + phase;
+  const stride = Math.sin(time * 6) * intensity;
+  rig.torso.rotation.set(0, 0, 0);
+  rig.head.rotation.set(0, 0, 0);
+  rig.leftArm.rotation.set(0, 0, 0);
+  rig.rightArm.rotation.set(0, 0, 0);
+  rig.leftLeg.rotation.set(0, 0, 0);
+  rig.rightLeg.rotation.set(0, 0, 0);
+  rig.torso.position.y = 0.64 * rig.scale;
+  rig.tool.visible = action === "farm" || action === "craft" || action === "guard";
+  rig.bundle.visible = action === "carry" || action === "trade";
+  rig.book.visible = action === "study" || action === "heal";
+  rig.aura.visible = action === "cultivate";
+  rig.signal.visible = action === "celebrate" || action === "socialize" || action === "investigate";
+  if (action === "walk" || action === "carry" || action === "trade" || action === "guard") {
+    const weight = action === "carry" || action === "trade" ? 0.55 : 1;
+    rig.leftArm.rotation.x = stride * 0.65 * weight;
+    rig.rightArm.rotation.x = -stride * 0.65 * weight;
+    rig.leftLeg.rotation.x = -stride * 0.58;
+    rig.rightLeg.rotation.x = stride * 0.58;
+    rig.torso.rotation.z = Math.sin(time * 3) * 0.025;
+    if (action === "carry" || action === "trade") {
+      rig.leftArm.rotation.x = -0.75;
+      rig.rightArm.rotation.x = -0.75;
+    }
+  } else if (action === "farm") {
+    rig.torso.rotation.x = 0.28 + Math.abs(Math.sin(time * 2.5)) * 0.35;
+    rig.rightArm.rotation.x = -0.5 + Math.sin(time * 2.5) * 1.05;
+    rig.leftArm.rotation.x = -0.35 + Math.sin(time * 2.5) * 0.65;
+  } else if (action === "train" || action === "spar") {
+    rig.leftArm.rotation.x = Math.sin(time * 5.2) * 1.15;
+    rig.rightArm.rotation.x = -Math.sin(time * 5.2) * 1.15;
+    rig.leftLeg.rotation.x = Math.sin(time * 2.6) * 0.4;
+    rig.rightLeg.rotation.x = -Math.sin(time * 2.6) * 0.4;
+    rig.torso.rotation.y = Math.sin(time * 2.6) * 0.24;
+  } else if (action === "study" || action === "heal") {
+    rig.head.rotation.x = 0.22 + Math.sin(time * 1.2) * 0.04;
+    rig.leftArm.rotation.x = -0.72;
+    rig.rightArm.rotation.x = -0.72;
+  } else if (action === "craft") {
+    rig.rightArm.rotation.x = -0.6 + Math.sin(time * 5.6) * 1.25;
+    rig.leftArm.rotation.x = -0.55;
+    rig.torso.rotation.x = 0.12;
+  } else if (action === "cultivate") {
+    rig.torso.position.y = 0.64 * rig.scale + 0.13 + Math.sin(time * 1.4) * 0.055;
+    rig.leftArm.rotation.z = -1.05;
+    rig.rightArm.rotation.z = 1.05;
+    rig.leftLeg.rotation.x = -1.05;
+    rig.rightLeg.rotation.x = -1.05;
+    rig.aura.rotation.z = time * 0.7;
+    rig.aura.scale.setScalar(1 + Math.sin(time * 2) * 0.08);
+  } else if (action === "celebrate") {
+    rig.leftArm.rotation.z = -2.35 + Math.sin(time * 4) * 0.2;
+    rig.rightArm.rotation.z = 2.35 - Math.sin(time * 4) * 0.2;
+    rig.torso.position.y = 0.64 * rig.scale + Math.abs(Math.sin(time * 3.8)) * 0.08;
+  } else if (action === "mourn") {
+    rig.head.rotation.x = 0.42;
+    rig.torso.rotation.x = 0.18;
+    rig.leftArm.rotation.x = -0.25;
+    rig.rightArm.rotation.x = -0.25;
+  } else if (action === "rest") {
+    rig.torso.rotation.z = -0.2;
+    rig.head.rotation.z = 0.18;
+  } else if (action === "socialize") {
+    rig.rightArm.rotation.z = 0.55 + Math.sin(time * 2.2) * 0.28;
+    rig.head.rotation.y = Math.sin(time * 1.3) * 0.22;
+  } else if (action === "investigate") {
+    rig.head.rotation.y = Math.sin(time * 1.8) * 0.62;
+    rig.torso.rotation.x = 0.08;
+    rig.signal.rotation.y = time * 1.7;
+  } else {
+    rig.torso.position.y = 0.64 * rig.scale + Math.sin(time * 1.6) * 0.012;
+    rig.head.rotation.y = Math.sin(time * 0.7) * 0.08;
+  }
 }
 
 function makeHouse(width: number, color: number): THREE.Group {
@@ -207,10 +368,65 @@ function SceneActionTray({ target, actions, busy, onAction }: { target: string; 
   </div>;
 }
 
+const visualEventLabels: Record<string, { label: string; tone: "good" | "warning" | "spirit" | "neutral" }> = {
+  FARM_HARVESTED: { label: "Mùa vụ vừa thu hoạch", tone: "good" },
+  FAMILY_PROJECT_BUILT: { label: "Công trình mới hoàn tất", tone: "good" },
+  SPIRIT_FIELD_BUILT: { label: "Linh điền vừa mở rộng", tone: "spirit" },
+  CHARACTER_BORN: { label: "Tộc nhân mới chào đời", tone: "good" },
+  CHARACTER_MARRIED: { label: "Hỷ sự trong gia tộc", tone: "good" },
+  CHARACTER_DIED: { label: "Gia tộc đang chịu tang", tone: "warning" },
+  CLAN_CEREMONY_HELD: { label: "Đại lễ gia tộc", tone: "good" },
+  FOOD_SHORTAGE: { label: "Kho lương đang báo động", tone: "warning" },
+  MARTIAL_RANK_ADVANCED: { label: "Võ giả vừa phá cảnh", tone: "good" },
+  MARTIAL_TOURNAMENT_STARTED: { label: "Luận võ đang khai màn", tone: "neutral" },
+  MARTIAL_TOURNAMENT_COMPLETED: { label: "Luận võ vừa kết thúc", tone: "good" },
+  CULTIVATION_BREAKTHROUGH_STARTED: { label: "Tu sĩ đang bế quan", tone: "spirit" },
+  CULTIVATION_BREAKTHROUGH_SUCCEEDED: { label: "Tiên đạo phá cảnh thành công", tone: "spirit" },
+  CULTIVATION_BREAKTHROUGH_FAILED: { label: "Phá cảnh thất bại", tone: "warning" },
+  IMMORTAL_PRESSURE_SUFFERED: { label: "Ngoại áp vừa giáng xuống", tone: "warning" },
+  IMMORTAL_THREAT_DETERRED: { label: "Trận pháp đẩy lui uy hiếp", tone: "spirit" },
+  PERSONAL_ACTION_STARTED: { label: "Hành động cá nhân bắt đầu", tone: "neutral" },
+  PERSONAL_ACTION_COMPLETED: { label: "Hành động cá nhân hoàn tất", tone: "good" },
+  PERSONAL_EVENT_TRIGGERED: { label: "Biến cố cá nhân xuất hiện", tone: "warning" },
+};
+
+function SceneEventQueue({ events }: { events?: DomainEvent[] }) {
+  const items = (events ?? []).filter(item => visualEventLabels[item.type]).slice(-4).reverse();
+  if (!items.length) return null;
+  return <ol className="scene-event-queue" aria-label="Diễn biến đang được trình diễn" aria-live="polite">
+    {items.map(item => {
+      const presentation = visualEventLabels[item.type];
+      return <li className={`scene-event scene-event--${presentation.tone}`} key={item.id}>
+        <i /><span>{presentation.label}</span>
+      </li>;
+    })}
+  </ol>;
+}
+
 const estateProjectByTarget: Array<[string, FamilyProjectId]> = [
   ["Ruộng đất", "farmland"], ["Thương đội", "caravan"], ["Tộc học viện", "academy"],
   ["Võ trường", "training_ground"], ["Khu dân cư", "housing"],
 ];
+
+const occupationLabels: Partial<Record<Occupation, string>> = {
+  farmer: "nông phu", teacher: "giảng sư", trader: "thương nhân", scholar: "học giả",
+  physician: "y sư", trainer: "võ sư", artisan: "thợ thủ công", cultivator: "tu sĩ",
+};
+
+function estateTaskFor(resident: EstateResidentVisual, index: number): { action: HumanoidAction; label: string; destination: THREE.Vector3 } {
+  if (resident.unhealthy) return { action: "rest", label: "đang dưỡng thương", destination: new THREE.Vector3(2.7, 0, 0.7) };
+  if (resident.cultivationDuty === "guard") return { action: "guard", label: "đang tuần tra trận địa", destination: new THREE.Vector3(0, 0, -1.7) };
+  if (resident.cultivationDuty === "spirit_farming") return { action: "cultivate", label: "đang chăm linh điền", destination: new THREE.Vector3(4.85, 0, -1.45) };
+  if (resident.cultivationDuty === "teach") return { action: "study", label: "đang truyền pháp", destination: new THREE.Vector3(3.75, 0, 2.05) };
+  if (resident.cultivationDuty) return { action: "cultivate", label: "đang vận khí tu hành", destination: new THREE.Vector3(4.35, 0, -0.8) };
+  if (resident.occupation === "farmer") return { action: "farm", label: "đang canh tác", destination: new THREE.Vector3(-4.4 + (index % 3) * 0.45, 0, -0.45 + (index % 4) * 0.65) };
+  if (resident.occupation === "trader") return { action: "trade", label: "đang chuyển hàng", destination: new THREE.Vector3(4.8, 0, 3.7) };
+  if (resident.occupation === "teacher" || resident.occupation === "scholar") return { action: "study", label: "đang giảng học", destination: new THREE.Vector3(3.65, 0, 2.2) };
+  if (resident.occupation === "physician") return { action: "heal", label: "đang chẩn trị", destination: new THREE.Vector3(2.75, 0, 0.8) };
+  if (resident.occupation === "trainer" || resident.martial) return { action: "train", label: "đang luyện võ", destination: new THREE.Vector3(-3.75, 0, 2.65) };
+  if (resident.occupation === "artisan") return { action: "craft", label: "đang chế tác", destination: new THREE.Vector3(1.55, 0, 2.25) };
+  return { action: index % 2 ? "socialize" : "walk", label: index % 2 ? "đang giao tế" : "đang làm việc vặt", destination: new THREE.Vector3((index % 3) - 1, 0, 0.4 + (index % 2) * 0.65) };
+}
 
 export function buildEstateThreeScene(data: EstateSceneProps): BuiltThreeScene {
   const scene = new THREE.Scene();
@@ -305,16 +521,48 @@ export function buildEstateThreeScene(data: EstateSceneProps): BuiltThreeScene {
     scene.add(tree);
   }
 
-  const people: Array<{ person: THREE.Group; phase: number; radius: number; speed: number }> = [];
-  const visiblePeople = Math.min(14, Math.max(4, Math.ceil(data.population / 4)));
+  const visiblePeople = Math.min(18, Math.max(6, Math.ceil(data.population / 3)));
+  const fallbackResidents: EstateResidentVisual[] = Array.from({ length: visiblePeople }, (_, index) => ({
+    id: `estate-visual-${index}` as CharacterId,
+    name: `Tộc nhân ${index + 1}`,
+    occupation: index % 5 === 0 ? "farmer" : index % 5 === 1 ? "trader" : index % 5 === 2 ? "teacher" : index % 5 === 3 ? "trainer" : "artisan",
+    martial: index < data.martialTier + 1,
+    cultivationDuty: index < data.cultivators ? "cultivate" : undefined,
+  }));
+  const residents = (data.residents?.length ? data.residents : fallbackResidents).slice(0, visiblePeople);
+  const people: Array<{ person: THREE.Group; resident: EstateResidentVisual; phase: number; home: THREE.Vector3; destination: THREE.Vector3; outwardRotation: number; inwardRotation: number; task: HumanoidAction; taskLabel: string }> = [];
   for (let index = 0; index < visiblePeople; index += 1) {
-    const cultivator = index < Math.min(data.cultivators, 4);
-    const martial = !cultivator && index < Math.min(data.martialTier + 2, visiblePeople);
-    const person = makePerson(cultivator ? 0x69c7b5 : martial ? 0xc36e52 : 0xb78f5a, 0.72 + (index % 3) * 0.07);
+    const resident = residents[index] ?? fallbackResidents[index];
+    const cultivator = Boolean(resident.cultivationDuty);
+    const person = makePerson(cultivator ? 0x69c7b5 : resident.martial ? 0xc36e52 : resident.occupation === "farmer" ? 0x8a8650 : resident.occupation === "trader" ? 0xb78f5a : 0x777c8f, 0.72 + (index % 3) * 0.07);
     const phase = (index / visiblePeople) * Math.PI * 2;
-    person.position.set(Math.cos(phase) * 2.1, 0, Math.sin(phase) * 1.55);
+    const home = new THREE.Vector3(Math.cos(phase) * (2.15 + (index % 2) * 0.35), 0, Math.sin(phase) * 1.7);
+    person.position.copy(home);
     scene.add(person);
-    people.push({ person, phase, radius: 1.65 + (index % 4) * 0.38, speed: 0.08 + (index % 3) * 0.025 });
+    const task = estateTaskFor(resident, index);
+    tagInteractive(person, `${resident.name} — ${task.label}`, interactive);
+    const direction = task.destination.clone().sub(home);
+    const outwardRotation = Math.atan2(direction.x, direction.z);
+    people.push({ person, resident, phase: index / visiblePeople, home, destination: task.destination, outwardRotation, inwardRotation: outwardRotation + Math.PI, task: task.action, taskLabel: task.label });
+  }
+
+  const eventTypes = new Set((data.recentEvents ?? []).slice(-16).map(item => item.type));
+  const celebration = ["CHARACTER_BORN", "CHARACTER_MARRIED", "CLAN_CEREMONY_HELD", "MARTIAL_RANK_ADVANCED", "CULTIVATION_BREAKTHROUGH_SUCCEEDED"].some(type => eventTypes.has(type));
+  const mourning = eventTypes.has("CHARACTER_DIED") || eventTypes.has("FOOD_SHORTAGE");
+  let construction: THREE.Group | undefined;
+  if (eventTypes.has("FAMILY_PROJECT_BUILT") || eventTypes.has("SPIRIT_FIELD_BUILT")) {
+    construction = new THREE.Group();
+    for (const x of [-0.72, 0.72]) for (const z of [-0.52, 0.52]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.45, 0.08), new THREE.MeshStandardMaterial({ color: 0xa47a4e, roughness: 1 }));
+      beam.position.set(x, 0.72, z);
+      construction.add(beam);
+    }
+    const scaffold = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 1.3), new THREE.MeshStandardMaterial({ color: 0x866139, roughness: 1 }));
+    scaffold.position.y = 1.1;
+    construction.add(scaffold);
+    construction.position.set(1.45, 0, 2.05);
+    scene.add(construction);
+    tagInteractive(construction, "Công trình vừa hoàn tất — thợ đang thu dọn", interactive);
   }
 
   let caravan: THREE.Group | undefined;
@@ -339,20 +587,48 @@ export function buildEstateThreeScene(data: EstateSceneProps): BuiltThreeScene {
   scene.add(flag);
   const particles = addAmbientParticles(scene, 50 + data.spiritFieldLevel * 18, data.population * 17 + data.month, data.spiritFieldLevel ? 0x84d8c7 : 0xd0b57b);
   scene.add(particles);
-  scene.userData = { mode: "estate", houseCount, visiblePeople, fieldTiles, spiritCrystals: spiritCrystals.length, features: ["living-compound", "workers", "caravan", "day-night", "state-driven-buildings"] };
+  scene.userData = {
+    mode: "estate", houseCount, visiblePeople, fieldTiles, spiritCrystals: spiritCrystals.length,
+    agentTasks: people.map(item => item.task), visualEventCount: eventTypes.size,
+    features: ["living-compound", "scheduled-agents", "rigged-humanoids", "occupation-actions", "visual-event-vfx", "caravan", "day-night", "state-driven-buildings"],
+  };
 
   return {
     scene, camera, target, interactive,
     animate: elapsed => {
-      people.forEach(({ person, phase, radius, speed }, index) => {
-        const angle = phase + elapsed * speed;
-        person.position.x = Math.cos(angle) * radius;
-        person.position.z = Math.sin(angle) * (radius * 0.72);
-        person.position.y = Math.abs(Math.sin(elapsed * 4 + index)) * 0.015;
-        person.rotation.y = -angle + Math.PI / 2;
+      people.forEach(({ person, phase, home, destination, outwardRotation, inwardRotation, task }, index) => {
+        const cycle = (elapsed * 0.026 + phase) % 1;
+        const override = celebration && index < 5 ? "celebrate" : mourning && index < 4 ? "mourn" : undefined;
+        if (override) {
+          const angle = (index / 5) * Math.PI * 2;
+          person.position.set(Math.cos(angle) * 1.35, 0, Math.sin(angle) * 0.95);
+          person.rotation.y = -angle + Math.PI;
+          animatePerson(person, override, elapsed, index);
+          return;
+        }
+        if (cycle < 0.2) {
+          const progress = THREE.MathUtils.smoothstep(cycle / 0.2, 0, 1);
+          person.position.lerpVectors(home, destination, progress);
+          person.rotation.y = outwardRotation;
+          animatePerson(person, "walk", elapsed, index);
+        } else if (cycle < 0.68) {
+          person.position.copy(destination);
+          person.position.x += Math.sin(elapsed * 0.35 + index) * 0.08;
+          person.position.z += Math.cos(elapsed * 0.35 + index) * 0.06;
+          animatePerson(person, task, elapsed, index * 0.37, data.foodMonths !== undefined && data.foodMonths < 3 ? 0.6 : 1);
+        } else if (cycle < 0.84) {
+          const progress = THREE.MathUtils.smoothstep((cycle - 0.68) / 0.16, 0, 1);
+          person.position.lerpVectors(destination, home, progress);
+          person.rotation.y = inwardRotation;
+          animatePerson(person, "walk", elapsed, index);
+        } else {
+          person.position.copy(home);
+          animatePerson(person, index % 3 === 0 ? "socialize" : "idle", elapsed, index);
+        }
       });
       spiritCrystals.forEach((crystal, index) => { crystal.rotation.y = elapsed * 0.7 + index; crystal.position.y = 0.25 + Math.sin(elapsed * 1.5 + index) * 0.06; });
       if (caravan) caravan.position.x = -6 + ((elapsed * (0.26 + data.caravanLevel * 0.03)) % 12);
+      if (construction) construction.rotation.y = Math.sin(elapsed * 0.35) * 0.025;
       flag.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
       particles.rotation.y = elapsed * 0.008;
       sun.position.set(Math.cos(elapsed * 0.02) * 8, 7.5 + Math.sin(elapsed * 0.02) * 2, Math.sin(elapsed * 0.02) * 8);
@@ -368,6 +644,9 @@ export function buildMartialArenaThreeScene(data: MartialArenaSceneProps): Built
   const target = new THREE.Vector3(0, 0.65, 0);
   camera.lookAt(target);
   const interactive: THREE.Object3D[] = [];
+  const eventTypes = new Set((data.recentEvents ?? []).slice(-12).map(item => item.type));
+  const tournamentActive = eventTypes.has("MARTIAL_TOURNAMENT_STARTED");
+  const breakthroughCelebration = eventTypes.has("MARTIAL_RANK_ADVANCED") || eventTypes.has("MARTIAL_TOURNAMENT_COMPLETED");
   scene.add(new THREE.HemisphereLight(0xd2c2aa, 0x211713, 1.15));
   const sun = new THREE.DirectionalLight(0xffc77d, daylight(data.month, data.day) * 2.45);
   sun.position.set(-4, 8, 4);
@@ -418,21 +697,23 @@ export function buildMartialArenaThreeScene(data: MartialArenaSceneProps): Built
   }
   const sparks = addAmbientParticles(scene, 45 + data.currentTier * 8, data.fighters * 29 + data.currentTier, 0xf0a65c);
   scene.add(sparks);
-  scene.userData = { mode: "martial", fighterCount: data.fighters, dummyCount: dummies.length, spectators: spectators.length, features: ["sparring", "training-yard", "combat-sparks", "crowd"] };
+  scene.userData = { mode: "martial", fighterCount: data.fighters, dummyCount: dummies.length, spectators: spectators.length, visualEventCount: eventTypes.size, features: ["rigged-sparring", "training-yard", "combat-sparks", "reactive-crowd", "visual-event-vfx"] };
   return {
     scene, camera, target, interactive,
     animate: elapsed => {
-      const beat = Math.sin(elapsed * 2.4);
+      const beat = Math.sin(elapsed * (tournamentActive ? 3.2 : 2.4));
       fighterA.position.x = -0.72 + beat * 0.3;
       fighterB.position.x = 0.72 - beat * 0.3;
       fighterA.rotation.y = Math.PI / 2 + beat * 0.25;
       fighterB.rotation.y = -Math.PI / 2 - beat * 0.25;
+      animatePerson(fighterA, "spar", elapsed, 0);
+      animatePerson(fighterB, "spar", elapsed, Math.PI);
       clash.scale.setScalar(0.75 + Math.abs(beat) * 0.5);
       clash.material.opacity = 0.35 + Math.abs(beat) * 0.55;
       clash.rotation.z += 0.035 + data.currentTier * 0.002;
       dummies.forEach((dummy, index) => { dummy.rotation.z = Math.sin(elapsed * 1.7 + index) * 0.08; });
-      spectators.forEach((person, index) => { person.position.y = Math.abs(Math.sin(elapsed * 2 + index)) * 0.02; });
-      sparks.rotation.y = elapsed * (0.018 + data.activeActivities * 0.002);
+      spectators.forEach((person, index) => animatePerson(person, breakthroughCelebration || index % 4 === 0 ? "celebrate" : "idle", elapsed, index));
+      sparks.rotation.y = elapsed * (0.018 + data.activeActivities * 0.002 + (tournamentActive ? 0.018 : 0));
     },
   };
 }
@@ -445,6 +726,9 @@ export function buildImmortalSanctumThreeScene(data: ImmortalSanctumSceneProps):
   const target = new THREE.Vector3(0, 0.8, 0);
   camera.lookAt(target);
   const interactive: THREE.Object3D[] = [];
+  const eventTypes = new Set((data.recentEvents ?? []).slice(-12).map(item => item.type));
+  const breakthrough = eventTypes.has("CULTIVATION_BREAKTHROUGH_SUCCEEDED");
+  const backlash = eventTypes.has("CULTIVATION_BREAKTHROUGH_FAILED") || eventTypes.has("IMMORTAL_PRESSURE_SUFFERED");
   scene.add(new THREE.HemisphereLight(0x9de0d5, 0x102322, data.unlocked ? 1.6 : 0.72));
   const moon = new THREE.DirectionalLight(0xa7d8ff, 1.55);
   moon.position.set(-4, 8, 5);
@@ -488,6 +772,7 @@ export function buildImmortalSanctumThreeScene(data: ImmortalSanctumSceneProps):
     const cultivator = makePerson(0x62c6b4, 0.72 + (index % 2) * 0.08);
     scene.add(cultivator);
     cultivators.push(cultivator);
+    tagInteractive(cultivator, `Tu sĩ vận công ${index + 1}`, interactive);
   }
   const threats: THREE.Mesh[] = [];
   const threatCount = Math.min(8, Math.ceil(Math.max(0, data.threatPower - data.guardianPower) / 10));
@@ -500,20 +785,22 @@ export function buildImmortalSanctumThreeScene(data: ImmortalSanctumSceneProps):
   }
   const particles = addAmbientParticles(scene, data.unlocked ? 90 + data.spiritFieldLevel * 18 : 28, Math.round(data.visibility * 13 + data.favor * 7), data.unlocked ? 0x7ce3cf : 0x8d969b);
   scene.add(particles);
-  scene.userData = { mode: "immortal", cultivators: cultivators.length, spiritFieldLevel: data.spiritFieldLevel, threats: threats.length, features: ["floating-island", "cultivation-array", "spirit-field", "visibility-pressure"] };
+  scene.userData = { mode: "immortal", cultivators: cultivators.length, spiritFieldLevel: data.spiritFieldLevel, threats: threats.length, visualEventCount: eventTypes.size, features: ["floating-island", "rigged-cultivators", "cultivation-array", "spirit-field", "visibility-pressure", "visual-event-vfx"] };
   return {
     scene, camera, target, interactive,
     animate: elapsed => {
       island.position.y = 0.12 + Math.sin(elapsed * 0.55) * 0.05;
       underside.position.y = -1.42 + Math.sin(elapsed * 0.55) * 0.05;
       core.rotation.y = elapsed * 0.65;
-      core.position.y = 1.5 + Math.sin(elapsed * 1.2) * 0.18;
+      core.position.y = 1.5 + Math.sin(elapsed * (breakthrough ? 2.4 : 1.2)) * (breakthrough ? 0.32 : 0.18);
+      core.scale.setScalar(breakthrough ? 1.1 + Math.sin(elapsed * 3) * 0.16 : backlash ? 0.9 + Math.sin(elapsed * 5) * 0.08 : 1);
       formationRings.forEach((ring, index) => { ring.rotation.z = elapsed * (index % 2 ? -0.18 : 0.22); });
       fieldCrystals.forEach((crystal, index) => { crystal.rotation.y = elapsed + index; crystal.position.y = 0.62 + Math.sin(elapsed * 1.4 + index) * 0.08; });
       cultivators.forEach((cultivator, index) => {
         const angle = elapsed * (0.12 + index * 0.006) + (index / Math.max(1, cultivators.length)) * Math.PI * 2;
         cultivator.position.set(Math.cos(angle) * 1.75, 0.58 + Math.sin(elapsed + index) * 0.08, Math.sin(angle) * 1.75);
         cultivator.rotation.y = -angle + Math.PI / 2;
+        animatePerson(cultivator, backlash && index === 0 ? "mourn" : breakthrough && index < 3 ? "celebrate" : "cultivate", elapsed, index);
       });
       threats.forEach((threat, index) => {
         const angle = -elapsed * 0.16 + index;
@@ -773,18 +1060,7 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
   pond.userData.regionId = "Ao linh — tĩnh tâm và tu dưỡng";
   interactive.push(pond);
 
-  const character = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.78, 5, 10), new THREE.MeshStandardMaterial({ color: data.person.cultivation ? 0x72cbbd : 0xd99c59, roughness: 0.7 }));
-  body.position.y = 0.72;
-  character.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 9), new THREE.MeshStandardMaterial({ color: 0xd5ae84, roughness: 0.92 }));
-  head.position.y = 1.43;
-  character.add(head);
-  const armLeft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.12), new THREE.MeshStandardMaterial({ color: data.person.cultivation ? 0x5aa898 : 0xb67a47 }));
-  const armRight = armLeft.clone();
-  armLeft.position.set(-0.35, 0.85, 0);
-  armRight.position.set(0.35, 0.85, 0);
-  character.add(armLeft, armRight);
+  const character = makePerson(data.person.cultivation ? 0x72cbbd : 0xd99c59, 1.28);
   const aura = new THREE.Mesh(
     new THREE.TorusGeometry(0.58, 0.035, 8, 32),
     new THREE.MeshBasicMaterial({ color: actionColor, transparent: true, opacity: 0.8 }),
@@ -857,23 +1133,18 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
       const action = data.action?.type;
       character.position.y = Math.sin(elapsed * 1.35) * 0.025;
       character.rotation.z = 0;
-      armLeft.rotation.x = 0;
-      armRight.rotation.x = 0;
       if (action === "travel") {
         character.position.x = Math.sin(elapsed * 0.45) * 3.15;
         character.position.z = Math.cos(elapsed * 0.45) * 0.7;
         character.rotation.y = Math.cos(elapsed * 0.45) > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else if (action === "martial_training") {
         character.position.set(0.35, Math.abs(Math.sin(elapsed * 3.2)) * 0.05, 0.9);
-        armLeft.rotation.x = Math.sin(elapsed * 5) * 1.2;
-        armRight.rotation.x = -Math.sin(elapsed * 5) * 1.2;
         character.rotation.y = Math.sin(elapsed * 2.5) * 0.35;
       } else if (action === "cultivate") {
         character.position.set(0.35, 0.22 + Math.sin(elapsed * 1.25) * 0.08, 0.9);
         character.rotation.y = elapsed * 0.12;
       } else if (action === "work") {
         character.position.set(-0.65, Math.abs(Math.sin(elapsed * 2.8)) * 0.025, -0.15);
-        armLeft.rotation.x = Math.sin(elapsed * 3.5) * 0.75;
       } else if (action === "socialize") {
         character.position.set(1.35, Math.abs(Math.sin(elapsed * 2)) * 0.02, 1.1);
         character.rotation.y = -0.75;
@@ -884,12 +1155,17 @@ export function buildLifeThreeScene(data: ThreeLifeDioramaProps): {
         character.position.set(-1.05, 0.03, 0.55);
         character.rotation.z = -0.22;
       }
+      const humanoidAction: HumanoidAction = action === "martial_training" ? "train" : action === "cultivate" ? "cultivate"
+        : action === "work" ? "craft" : action === "socialize" ? "socialize" : action === "investigate" ? "investigate"
+          : action === "travel" ? "walk" : action === "rest" ? "rest" : "idle";
+      animatePerson(character, humanoidAction, elapsed);
       npcs.forEach(({ person, phase, radius }, index) => {
         const angle = phase + elapsed * (0.065 + index * 0.005);
         person.position.x = Math.cos(angle) * radius;
         person.position.z = Math.sin(angle) * radius * 0.72;
         person.position.y = Math.abs(Math.sin(elapsed * 3.2 + index)) * 0.012;
         person.rotation.y = -angle + Math.PI / 2;
+        animatePerson(person, index % 4 === 0 ? "carry" : index % 3 === 0 ? "socialize" : "walk", elapsed, index);
       });
       aura.rotation.z += 0.014;
       aura.scale.setScalar(1 + Math.sin(elapsed * 2.1) * 0.04);
@@ -913,6 +1189,7 @@ function ThreeCanvas({
   onSelect?: (regionId: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const resetViewRef = useRef<() => void>(() => undefined);
   const [status, setStatus] = useState<SceneStatus>("loading");
 
   useEffect(() => {
@@ -942,6 +1219,11 @@ function ThreeCanvas({
     setStatus("ready");
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const homeTarget = target.clone();
+    const homeCamera = camera.position.clone();
+    const desiredTarget = target.clone();
+    let selectedObject: THREE.Object3D | undefined;
+    let selectedBaseScale: THREE.Vector3 | undefined;
     let dragging = false;
     let moved = false;
     let lastX = 0;
@@ -953,6 +1235,15 @@ function ThreeCanvas({
       camera.position.copy(new THREE.Vector3().setFromSpherical(spherical).add(target));
       camera.lookAt(target);
       renderer.render(scene, camera);
+    };
+    resetViewRef.current = () => {
+      if (selectedObject && selectedBaseScale) selectedObject.scale.copy(selectedBaseScale);
+      selectedObject = undefined;
+      selectedBaseScale = undefined;
+      desiredTarget.copy(homeTarget);
+      target.copy(homeTarget);
+      spherical.setFromVector3(homeCamera.clone().sub(homeTarget));
+      syncCamera();
     };
     const onPointerDown = (event: PointerEvent) => {
       dragging = true;
@@ -982,7 +1273,14 @@ function ThreeCanvas({
       raycaster.setFromCamera(pointer, camera);
       const hit = raycaster.intersectObjects(interactive, false)[0]?.object;
       const regionId = hit?.userData.regionId;
-      if (typeof regionId === "string") onSelect(regionId);
+      if (typeof regionId === "string") {
+        if (selectedObject && selectedBaseScale) selectedObject.scale.copy(selectedBaseScale);
+        selectedObject = hit;
+        selectedBaseScale = hit.scale.clone();
+        const worldPosition = hit.getWorldPosition(new THREE.Vector3());
+        desiredTarget.set(worldPosition.x, Math.max(0.35, worldPosition.y), worldPosition.z);
+        onSelect(regionId);
+      }
     };
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -1000,6 +1298,15 @@ function ThreeCanvas({
     const render = (now: number) => {
       const elapsed = (now - startedAt) / 1000;
       animate(elapsed);
+      if (target.distanceToSquared(desiredTarget) > 0.00001) {
+        target.lerp(desiredTarget, 0.075);
+        camera.position.copy(new THREE.Vector3().setFromSpherical(spherical).add(target));
+        camera.lookAt(target);
+      }
+      if (selectedObject && selectedBaseScale) {
+        const pulse = 1.04 + Math.sin(elapsed * 4) * 0.025;
+        selectedObject.scale.copy(selectedBaseScale).multiplyScalar(pulse);
+      }
       renderer.render(scene, camera);
       frame = requestAnimationFrame(render);
     };
@@ -1019,6 +1326,7 @@ function ThreeCanvas({
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("webglcontextlost", onContextLost);
+      resetViewRef.current = () => undefined;
       disposeScene(scene);
       renderer.dispose();
     };
@@ -1027,6 +1335,7 @@ function ThreeCanvas({
   if (status === "fallback") return <div className="three-fallback" role="img" aria-label={ariaLabel}>{fallback}</div>;
   return <div className={`three-scene three-scene--${status}`}>
     <canvas ref={canvasRef} aria-label={ariaLabel} role="img" />
+    <button type="button" className="three-scene__reset" onClick={() => resetViewRef.current()}>Toàn cảnh</button>
     <button type="button" className="three-scene__fullscreen" onClick={event => void event.currentTarget.parentElement?.requestFullscreen?.()}>Toàn màn hình</button>
     {status === "loading" && <span className="three-scene__loading">Đang dựng cảnh 3D…</span>}
   </div>;
@@ -1064,13 +1373,14 @@ export function ThreeLifeDiorama(props: ThreeLifeDioramaProps) {
   ];
   return <div className="scene-interactive">
     <ThreeCanvas ariaLabel={`Tiểu cảnh 3D tại ${props.region.name}`} build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — tiểu cảnh 3D được thay bằng thông tin văn bản." />
+    <SceneEventQueue events={props.recentEvents} />
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={action => props.onAction?.(action.id as PersonalActionType)} />
   </div>;
 }
 
 export function EstateScene(props: EstateSceneProps) {
   const [focus, setFocus] = useState("Chọn công trình để quan sát");
-  const build = useMemo(() => () => buildEstateThreeScene(props), [props.population, props.cultivators, props.martialTier, props.housingLevel, props.farmlandLevel, props.caravanLevel, props.academyLevel, props.trainingGroundLevel, props.spiritFieldLevel, props.strategy, props.month, props.day]);
+  const build = useMemo(() => () => buildEstateThreeScene(props), [props.population, props.cultivators, props.martialTier, props.housingLevel, props.farmlandLevel, props.caravanLevel, props.academyLevel, props.trainingGroundLevel, props.spiritFieldLevel, props.strategy, props.month, props.day, props.foodMonths, props.residents, props.recentEvents]);
   const actions: SceneAction[] = focus.includes("Tộc đường") ? ([
     ["strategy:survival", "Sinh tồn", "Ưu tiên lương thực và an toàn"],
     ["strategy:prosperity", "Thương nghiệp", "Đẩy mạnh tiền và thương lộ"],
@@ -1097,6 +1407,7 @@ export function EstateScene(props: EstateSceneProps) {
   return <div className="game-stage game-stage--estate">
     <ThreeCanvas ariaLabel="Đại bản doanh 3D đang sinh hoạt" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — đại bản doanh vẫn được phản ánh qua các chỉ số bên dưới." />
     <div className="game-stage__focus">{focus}</div>
+    <SceneEventQueue events={props.recentEvents} />
     <div className="game-stage__hud"><span><b>{props.population}</b> người đang sinh hoạt</span><span><b>{props.cultivators}</b> tu sĩ</span><span><b>{props.spiritFieldLevel}</b> cấp linh điền</span></div>
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
@@ -1104,7 +1415,7 @@ export function EstateScene(props: EstateSceneProps) {
 
 export function MartialArenaScene(props: MartialArenaSceneProps) {
   const [focus, setFocus] = useState("Chọn võ giả hoặc lôi đài");
-  const build = useMemo(() => () => buildMartialArenaThreeScene(props), [props.fighters, props.currentTier, props.hallLevel, props.trainingGroundLevel, props.activeActivities, props.reputation, props.month, props.day]);
+  const build = useMemo(() => () => buildMartialArenaThreeScene(props), [props.fighters, props.currentTier, props.hallLevel, props.trainingGroundLevel, props.activeActivities, props.reputation, props.month, props.day, props.recentEvents]);
   const actions: SceneAction[] = focus.includes("Võ giả") && props.primaryFighterId ? [
     { id: "breakthrough", label: "Phá cảnh võ", detail: "Mở một đợt bế quan cho trụ cột" },
     { id: "search", label: "Tìm võ học", detail: "Sai người đi tìm bí kíp mới" },
@@ -1125,6 +1436,7 @@ export function MartialArenaScene(props: MartialArenaSceneProps) {
   return <div className="game-stage game-stage--martial">
     <ThreeCanvas ariaLabel="Võ trường 3D với các võ giả đang luyện tập" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — võ trường được thay bằng dữ liệu võ đạo." />
     <div className="game-stage__focus">{focus}</div>
+    <SceneEventQueue events={props.recentEvents} />
     <div className="game-stage__hud"><span><b>{props.fighters}</b> võ giả</span><span><b>{props.activeActivities}</b> người lịch luyện</span><span><b>{props.hallLevel}</b> cấp võ đường</span></div>
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;
@@ -1132,7 +1444,7 @@ export function MartialArenaScene(props: MartialArenaSceneProps) {
 
 export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
   const [focus, setFocus] = useState("Chọn trận nhãn hoặc linh thạch");
-  const build = useMemo(() => () => buildImmortalSanctumThreeScene(props), [props.unlocked, props.cultivators, props.spiritFieldLevel, props.visibility, props.favor, props.guardianPower, props.threatPower, props.month, props.day]);
+  const build = useMemo(() => () => buildImmortalSanctumThreeScene(props), [props.unlocked, props.cultivators, props.spiritFieldLevel, props.visibility, props.favor, props.guardianPower, props.threatPower, props.month, props.day, props.recentEvents]);
   const actions: SceneAction[] = focus.includes("Tu sĩ") && props.strongestCultivatorId ? [
     { id: "cultivation-breakthrough", label: "Bế quan phá cảnh", detail: "Đẩy tu sĩ mạnh nhất lên cảnh giới mới" },
     { id: "duty:guard", label: "Cử trấn thủ", detail: "Tăng sức mạnh bảo hộ gia tộc" },
@@ -1150,6 +1462,7 @@ export function ImmortalSanctumScene(props: ImmortalSanctumSceneProps) {
   return <div className="game-stage game-stage--immortal">
     <ThreeCanvas ariaLabel="Tiên cảnh 3D và đại trận tu hành" build={build} onSelect={setFocus} fallback="WebGL chưa khả dụng — tiên cảnh được thay bằng dữ liệu tiên đạo." />
     <div className="game-stage__focus">{focus}</div>
+    <SceneEventQueue events={props.recentEvents} />
     <div className="game-stage__hud"><span><b>{props.cultivators}</b> tu sĩ</span><span><b>{props.spiritFieldLevel}</b> cấp linh điền</span><span><b>{Math.round(props.visibility)}</b> độ hiển lộ</span></div>
     <SceneActionTray target={focus} actions={actions} busy={props.busy} onAction={handleAction} />
   </div>;

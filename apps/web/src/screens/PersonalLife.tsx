@@ -12,7 +12,7 @@ const actionIcons: Record<PersonalActionType, typeof Activity> = {
 };
 
 export default function PersonalLifeScreen() {
-  const { state, run, status } = useGameSession();
+  const { state, run, status, events } = useGameSession();
   const navigate = useNavigate();
   if (!state) return null;
   const life = selectPersonalLife(state);
@@ -36,7 +36,7 @@ export default function PersonalLifeScreen() {
 
     <Card title="Tiểu cảnh nhân sinh" eyebrow={`${life.region.name.toUpperCase()} · GÓC NHÌN NHÂN VẬT`}>
       <ThreeLifeDiorama region={life.region} person={life.person} action={action} month={state.clock.month} day={state.clock.day}
-        busy={busy} onAction={selectedAction => void run({ type: "START_PERSONAL_ACTION", action: selectedAction })} />
+        recentEvents={events} busy={busy} onAction={selectedAction => void run({ type: "START_PERSONAL_ACTION", action: selectedAction })} />
       <Hint>Ánh sáng đổi theo thiên lịch; linh khí và màu hào quang phản ánh đạo lộ hoặc hành động hiện tại.</Hint>
     </Card>
 

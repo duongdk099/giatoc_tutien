@@ -93,6 +93,7 @@ describe("web UI v2", () => {
     expect(screen.getByRole("button", { name: /Khổ luyện võ đạo/ })).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: /Làm việc/ })[0]);
     expect(await screen.findByRole("button", { name: "Hủy" })).toBeTruthy();
+    expect(screen.getByText("Hành động cá nhân bắt đầu")).toBeTruthy();
     expect(screen.getByText(/quản gia không tự đổi việc/i)).toBeTruthy();
   });
 

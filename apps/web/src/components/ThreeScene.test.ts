@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { characterId } from "../../../../packages/domain-common/src/index.js";
-import { selectPersonalLife, selectWorldMap } from "../../../../packages/game-read-model/src/index.js";
+import { martialTier, nameOf, selectFamilySummary, selectPersonalLife, selectWorldMap } from "../../../../packages/game-read-model/src/index.js";
 import { createGame, execute } from "../../../../packages/simulation-core/src/index.js";
 import {
   buildEstateThreeScene,
@@ -21,15 +21,25 @@ describe("Three.js scene builders", () => {
     const built = buildEstateThreeScene({
       population: 42, cultivators: 3, martialTier: 4, housingLevel: 7, farmlandLevel: 5,
       caravanLevel: 3, academyLevel: 4, trainingGroundLevel: 5, spiritFieldLevel: 2,
-      strategy: "martial", month: 7, day: 16,
+      strategy: "martial", month: 7, day: 16, foodMonths: 8,
+      residents: [
+        { id: characterId("farmer"), name: "Phạm Điền", occupation: "farmer", martial: false },
+        { id: characterId("trader"), name: "Phạm Thương", occupation: "trader", martial: false },
+        { id: characterId("trainer"), name: "Phạm Võ", occupation: "trainer", martial: true },
+        { id: characterId("cultivator"), name: "Phạm Linh", occupation: "cultivator", martial: false, cultivationDuty: "spirit_farming" },
+      ],
+      recentEvents: [{ id: "project-vfx", type: "FAMILY_PROJECT_BUILT", occurredAtMonth: 6, sourceModule: "test", payload: {} }],
     });
     expect(built.scene.userData).toMatchObject({
       mode: "estate",
       houseCount: 10,
-      visiblePeople: 11,
+      visiblePeople: 14,
       fieldTiles: 24,
       spiritCrystals: 6,
+      visualEventCount: 1,
     });
+    expect(built.scene.userData.agentTasks).toEqual(expect.arrayContaining(["farm", "trade", "train", "cultivate"]));
+    expect(built.scene.userData.features).toContain("rigged-humanoids");
     expect(built.interactive?.length).toBeGreaterThan(20);
     built.animate(32.5);
     expectFiniteTransforms(built.scene);
@@ -104,5 +114,53 @@ describe("Three.js scene builders", () => {
     expect(built.interactive.length).toBeGreaterThan(20);
     built.animate(7.25);
     expectFiniteTransforms(built.scene);
+  });
+
+  it("keeps scheduled rigs and event VFX finite through year 150", () => {
+    let state = execute(createGame("living-rig-century"), { type: "SET_GOVERNANCE_MODE", mode: "full_autonomy" }).state;
+    let renderedScenes = 0;
+    for (let decade = 0; decade < 15; decade += 1) {
+      const result = execute(state, { type: "ADVANCE_TIME", months: 120 });
+      state = result.state;
+      const summary = selectFamilySummary(state);
+      const events = result.emittedEvents.slice(-80);
+      const scenes = [
+        buildEstateThreeScene({
+          population: summary.population, cultivators: summary.cultivators.length, martialTier: summary.pillar ? martialTier(summary.pillar) : 0,
+          housingLevel: summary.family.projects.housing, farmlandLevel: summary.family.projects.farmland, caravanLevel: summary.family.projects.caravan,
+          academyLevel: summary.family.projects.academy, trainingGroundLevel: summary.family.projects.training_ground,
+          spiritFieldLevel: summary.family.immortalPath.spiritFieldLevel, strategy: summary.family.activeStrategy,
+          month: state.clock.month, day: state.clock.day, foodMonths: summary.foodMonths, recentEvents: events,
+          residents: summary.living.map(person => ({
+            id: person.id, name: nameOf(person), occupation: person.occupation, martial: person.martialRank !== "ordinary",
+            cultivationDuty: person.cultivation?.duty, unhealthy: person.healthConditions.length > 0,
+          })),
+        }),
+        buildMartialArenaThreeScene({
+          fighters: summary.living.filter(person => person.martialRank !== "ordinary").length,
+          currentTier: summary.pillar ? martialTier(summary.pillar) : 0, hallLevel: summary.family.projects.martial_hall,
+          trainingGroundLevel: summary.family.projects.training_ground, activeActivities: summary.living.filter(person => person.martialRetreat || person.martialSearch || person.martialJourney).length,
+          reputation: summary.family.reputation, month: state.clock.month, day: state.clock.day, recentEvents: events,
+        }),
+        buildImmortalSanctumThreeScene({
+          unlocked: summary.family.immortalPath.unlocked, cultivators: summary.cultivators.length,
+          spiritFieldLevel: summary.family.immortalPath.spiritFieldLevel, visibility: summary.family.immortalPath.visibility,
+          favor: summary.family.immortalPath.favor, guardianPower: summary.guardian.guardianPower, threatPower: summary.guardian.threatPower,
+          month: state.clock.month, day: state.clock.day, recentEvents: events,
+        }),
+      ];
+      for (const built of scenes) {
+        for (const elapsed of [0, 4.5, 13, 31, 90]) {
+          built.animate(elapsed);
+          expectFiniteTransforms(built.scene);
+        }
+        let objects = 0;
+        built.scene.traverse(() => { objects += 1; });
+        expect(objects).toBeLessThan(500);
+        renderedScenes += 1;
+      }
+    }
+    expect(state.clock.year).toBe(151);
+    expect(renderedScenes).toBe(45);
   });
 });

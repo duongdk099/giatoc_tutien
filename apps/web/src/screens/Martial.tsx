@@ -6,7 +6,7 @@ import { Button, Card, Empty, Metric, Progress, ScreenHeader, format } from "../
 import { useGameSession } from "../session/GameSession.js";
 
 export default function MartialScreen() {
-  const { state, run, status } = useGameSession();
+  const { state, run, status, events } = useGameSession();
   if (!state) return null;
   const summary = selectFamilySummary(state); const family = summary.family; const busy = status === "running" || status === "cancelling";
   const fighters = [...summary.living].filter(person => person.martialRank !== "ordinary").sort((a, b) => MARTIAL_RANK_ORDER.indexOf(b.martialRank) - MARTIAL_RANK_ORDER.indexOf(a.martialRank) || b.skills.martialArts - a.skills.martialArts);
@@ -16,7 +16,7 @@ export default function MartialScreen() {
     <ScreenHeader eyebrow="Võ mạch truyền thừa" title="Võ đạo" description="Nuôi một trụ cột đủ mạnh, truyền kỹ nghệ cho hậu bối và biến võ lực thành cơ nghiệp." actions={<Link className="button button--secondary" to="/management/projects"><Shield />Mở công trình võ học</Link>} />
     <MartialArenaScene fighters={fighters.length} currentTier={currentTier} hallLevel={family.projects.martial_hall}
       trainingGroundLevel={family.projects.training_ground} activeActivities={active.length} reputation={family.reputation}
-      month={state.clock.month} day={state.clock.day} primaryFighterId={summary.pillar?.id} busy={busy} onCommand={command => void run(command)} />
+      month={state.clock.month} day={state.clock.day} recentEvents={events} primaryFighterId={summary.pillar?.id} busy={busy} onCommand={command => void run(command)} />
     <div className="metric-grid">
       <Metric label="Đỉnh hiện tại" value={summary.pillar ? MARTIAL_RANK_NAMES[summary.pillar.martialRank] : "—"} sub={summary.pillar ? nameOf(summary.pillar) : "Chưa có võ giả"} />
       <Metric label="Đỉnh lịch sử" value={MARTIAL_RANK_NAMES[family.lineage.highestMartialRank]} sub="Truyền thừa vĩnh viễn" tone="gold" />

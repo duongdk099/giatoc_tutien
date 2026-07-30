@@ -107,7 +107,8 @@ Tài liệu thiết kế đầy đủ: [`plan.md`](./plan.md).
 - Phase G: Hành tẩu giang hồ 90 ngày là hoạt động vui và an toàn: Trừ phỉ/Hộ tống/Tranh bá tự chọn theo morality/đường lối, đổi tiền và võ lực lấy tiền, danh vọng và địch luyện. Đại yến tế tổ mỗi 5 năm chi 5% tiền dư, tăng prestige/reputation và phúc khí hôn phối/hậu bối 24 tháng.
 - Save schema hiện là v16/game v0.16.0; save v1–v15 tự dựng lại truyền thừa võ đạo, trạng thái thành niên, sổ hôn phối, Tộc học viện, tài sản võ học, truyền thừa nghề, hoạt động lớn, state tiên duyên, hợp đồng/lương nhân sự, baseline annual analytics, world/perspective, polity cùng health/economy/activity/event runtime tại thời điểm migrate.
 - Quản gia Full Governance: đội Võ bị có nhiệm vụ `cultivator` riêng, không bị giả làm farmer/trader; trader bị giới hạn quota sau food, học viện, y tế và nghề chuyên môn. Đầu tư Academy/Clinic, hạ tầng kinh tế và võ đạo đều theo trần quy mô hiện tại, thay vì cố hoàn thiện công trình khi gia tộc còn nhỏ.
-- Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, bản đồ Thiên hạ Three.js/2D, tiểu cảnh Nhân sinh Three.js, công trình/nghiên cứu, timeline/báo cáo/analytics. Three.js đã thành lớp living game presentation cho Tổng quan/Võ đạo/Tiên đạo/Thiên hạ/Nhân sinh: humanoid rig và animation graph dùng chung, lịch trình nghề nghiệp ở đại bản doanh, animation/VFX phản ứng DomainEvent qua Visual Event Queue, lôi đài đối luyện, phù đảo tu hành, thương lộ có đội di chuyển, object picking có camera focus/action tray nối thẳng vào GameCommand, HUD, orbit/zoom/reset/toàn màn hình, sương, linh khí, ánh sáng động, reduced-motion và fallback khi WebGL không có. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
+- Web UI v2 đã hoàn thành bằng React + Vite: routed app shell, responsive sidebar/bottom navigation, Action Center, onboarding checklist, character sheet focus-trap, nhân khẩu virtualized, genealogy SVG + accessible list, kinh tế/hợp đồng, võ đạo, tiên đạo, bản đồ Thiên hạ Three.js/2D, tiểu cảnh Nhân sinh Three.js, công trình/nghiên cứu, timeline/báo cáo/analytics và route `/play` thử nghiệm Phaser. Three.js đã thành lớp living game presentation cho Tổng quan/Võ đạo/Tiên đạo/Thiên hạ/Nhân sinh: humanoid rig và animation graph dùng chung, lịch trình nghề nghiệp ở đại bản doanh, animation/VFX phản ứng DomainEvent qua Visual Event Queue, lôi đài đối luyện, phù đảo tu hành, thương lộ có đội di chuyển, object picking có camera focus/action tray nối thẳng vào GameCommand, HUD, orbit/zoom/reset/toàn màn hình, sương, linh khí, ánh sáng động, reduced-motion và fallback khi WebGL không có. Simulation chạy trong Web Worker; advance dài được chia lô, có tiến độ và hủy, không khóa luồng giao diện. Production build dùng layout Sites `dist/client` + `dist/server` và kèm metadata triển khai.
+- Playable estate slice bằng Phaser 4.2.1 đã có trong route `/play`: game-first fullscreen canvas phủ toàn viewport, HUD tối giản, hotbar công cụ, avatar người chơi, WASD/phím mũi tên, click-to-move tới điểm hợp lệ, collision cơ bản quanh công trình/nội thất, camera follow, form nhà riêng cho tộc đường/dược phòng/học viện/võ trường/khu dân cư, nội thất riêng cho từng công trình, menu hành động theo ngữ cảnh, sổ tộc nhân mở bằng `R`, nhập thân tạm vào NPC, NPC tộc nhân đi theo schedule nghề/cultivation duty từ read-model snapshot, badge hoạt động, cử chỉ `Q`, vòng tương tác `E/Space`, `Enter/Esc` cho confirm/cancel, phím `1–5` chọn công cụ, fullscreen toggle, inspect công trình/NPC và một số action gửi GameCommand thật (đổi đường lối, nâng công trình, xây Linh điền, tiến một tháng). Character sheet miễn phí `Character_Walk.png`/`Character_Idle.png` được nạp theo lưới 5×4: idle frame dùng khi đứng, animation được tách theo 4 hướng khi đi, không tint toàn thân để tránh làm biến dạng màu da/tóc/trang phục. Đây là bước kiểm chứng hướng game client Stardew/Kairosoft-like, chưa thay thế UI quản lý hiện tại.
 - UI hiển thị payoff hiện tại của từng tu sĩ theo cảnh giới và duty, gồm sức mạnh bảo hộ, thọ nguyên cộng thêm, nhu cầu linh thực, suất dạy và thu nhập. Tiên đạo có lộ trình năm bước, nút tiếp xúc cơ hội đã xác thực, hai lựa chọn khai linh với chi phí/lý do khóa riêng và thông tin phá cảnh chính xác. Màn Tiên đạo nay tách rõ Phàm giới (lương, dân số, cơ nghiệp) và Tiên vực (linh thực, Favor, hiển lộ), kèm ba nghi thức có quote, payoff, trade-off, chủ lễ và cooldown: che thiên cơ, linh vũ cứu mùa, đạo đàn cộng minh. Full Autonomy cũng tự chọn nghi thức theo dự trữ và tình trạng kho lương; event/history/3D VFX ghi lại kết quả. Công trình hiển thị quỹ an toàn, vốn dư, lượt xây, ưu tiên kế tiếp, hiệu quả cấp hiện tại/cấp sau và lý do Toàn quyền bỏ qua. Autosave trình duyệt dùng save schema v16; người chơi có thể import/export JSON, migrate save v1–v15 và tạo run mới bằng seed.
 - Kiểm tra integration: test suite bao phủ scene builder đại bản doanh/võ trường/tiên cảnh/world/life không cần renderer, living-rig/event-VFX stress theo từng thập kỷ tới năm 151, WebGL fallback/2D switch, read-model/UI Nhân sinh và UI Tiên-phàm nghi thức, enter/leave/cancel perspective, personal event blocking/choice, du hành, tĩnh tu, bảo vệ người điều khiển khỏi Toàn quyền, migration save cũ, world map, độ hiếm tiên gia, encounter võ/tiên dài hạn, điều tra/xác thực intel, từng loại cơ duyên, trần linh căn, kinh tế Võ sư/tiên vụ, ba nghi thức với cooldown/cost/payoff, Full Autonomy tự cử hành nghi thức, determinism và hồi quy nén event.
 - Full governance có chế độ phục hồi nhân khẩu sau năm đầu nếu còn dưới 15 người: chuyển Sinh tồn, tích/mua kho 18 tháng, tăng nhẹ hôn phối và sinh sản, ngừng chi võ bị/nghiên cứu; test hồi quy bảo đảm không bán kho về ngưỡng cũ hoặc đốt tiền trong lúc khẩn cấp.
@@ -138,6 +139,7 @@ Các nội dung sau **có trong plan hoặc là ý tưởng mở rộng, nhưng 
 - Faction/location nâng cao: di chuyển, tài sản riêng, kinh tế thế lực, chiến tranh và event choice; world map quan hệ/discovery/encounter tự động đã có.
 - UI chrome đã có locale tiếng Việt/English/français: đổi tại Cài đặt, lưu vào trình duyệt, đổi `document.lang` và render lại ngay; test UI bao phủ chuỗi Việt → Anh → Pháp. Content mô phỏng do core sinh (event/history/story) vẫn cần data localization đầy đủ ở phase sau.
 - 3D scene internals còn nhiều label/dòng mô tả lấy trực tiếp từ builder data; cần tiếp tục thay bằng key i18n để English/French đạt parity thật với Vietnamese.
+- Phaser `/play` đã dùng tileset/nhà/props/character sheet miễn phí cho cảnh MVP, nhưng vẫn chưa có tilemap authoring hoàn chỉnh, pathfinding nâng cao, collision theo tile authoring, nhập thân tộc nhân persist sang `/life`, hội thoại, sound/music, day-night transition và seasonal art đầy đủ.
 - Combat tu sĩ, faction/location và nội dung sau Trúc Cơ.
 - Desktop app Tauri.
 - Migration framework độc lập, content validator và save inspector chuyên dụng; autosave trình duyệt v1 đã có.
@@ -149,7 +151,7 @@ Các nội dung sau **có trong plan hoặc là ý tưởng mở rộng, nhưng 
 
 ### Kết luận chính xác
 
-Project hiện là **MVP chơi được qua terminal và Web UI v2**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo, vertical slice tiên duyên–tu luyện, world map/faction encounter, góc nhìn nhập thân, genealogy và analytics đã tạo thành loop nối tiếp tới Trúc Cơ. Nó chưa là game hoàn chỉnh; phần tiếp theo là event choice cá nhân phong phú hơn, quan hệ riêng giữa nhân vật, thế lực có kinh tế/xung đột riêng, kinh tế sau Trúc Cơ và data localization cho content mô phỏng.
+Project hiện là **MVP chơi được qua terminal, Web UI v2 và một playable estate slice thử nghiệm**: gia tộc, kinh tế, người hầu, quản gia, giáo dục, võ đạo, vertical slice tiên duyên–tu luyện, world map/faction encounter, góc nhìn nhập thân, genealogy, analytics và route `/play` Phaser đã tạo thành loop nối tiếp tới Trúc Cơ cùng bước đầu cho game client có thể điều khiển. Nó chưa là game hoàn chỉnh; phần tiếp theo là tilemap/sprite art thật cho estate, event choice cá nhân phong phú hơn, quan hệ riêng giữa nhân vật, thế lực có kinh tế/xung đột riêng, kinh tế sau Trúc Cơ và data localization cho content mô phỏng.
 
 ---
 
@@ -159,7 +161,7 @@ Project hiện là **MVP chơi được qua terminal và Web UI v2**: gia tộc,
 
 - Runtime: Node.js cho core/CLI và trình duyệt cho Web UI.
 - Ngôn ngữ: TypeScript.
-- Web UI: React 19 + Vite, simulation chạy trong Web Worker.
+- Web UI: React 19 + Vite, simulation chạy trong Web Worker; route `/play` dùng Phaser 4.2.1 cho playable estate slice.
 - Test runner: Vitest.
 - TypeScript runner cho CLI source: `tsx`.
 - Package manager đang được dùng thực tế: **npm**.
@@ -394,7 +396,7 @@ Mỗi entry có tháng, title, description, character liên quan và importance 
 
 ### Test đang có
 
-- 153 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, pregnancy/health/economy/activity/event runtime, world/perspective simulation, năm nhóm Three.js scene builder, century living-rig stress và read-model UI.
+- 173 unit/integration test cho determinism, save/load/migration, command validation, kinh tế, quản trị Toàn quyền, võ đạo, tiên đạo, pregnancy/health/economy/activity/event runtime, world/perspective simulation, năm nhóm Three.js scene builder, century living-rig stress và read-model UI.
 - Có hồi quy cho nhập/thoát/hủy nhập thân, personal event blocking/choice, du hành, tĩnh tu, bảo vệ nhân vật khỏi automation, world-map migration, độ hiếm tiên gia, encounter võ/tiên dài hạn, guardian deficit, trần linh căn, điều kiện Linh điền và việc chia nhỏ `advance` không được đổi kết quả mô phỏng.
 - Có soak/benchmark dài hạn và hồi quy nén hàng trăm nghìn event.
 
@@ -421,7 +423,7 @@ Run Full Governance `normal-001` gần nhất tới năm 151 có 43 người s�
 | Simulation unit | 1 tháng | Phù hợp plan, dễ tái tạo và debug. |
 | RNG | Seeded stateful RNG | Determinism và save/load đáng tin. |
 | Core | Thuần TypeScript | Không phụ thuộc UI/runtime bên ngoài. |
-| UI | React + Vite desktop-first | Core chạy trong Web Worker; UI chỉ đọc selector và gửi command typed. |
+| UI | React + Vite desktop-first + Phaser estate slice | Core chạy trong Web Worker; UI/Phaser chỉ đọc selector snapshot và gửi command typed. |
 | Persistence | JSON core + CLI file save/load + browser autosave | CLI lưu trong `saves/`; Web UI dùng localStorage và import/export JSON. |
 | Package manager | npm tạm thời | Môi trường chưa có pnpm lúc setup. |
 | CLI | Batch + interactive | Có thể chơi và quản lý một run qua terminal. |
@@ -430,7 +432,7 @@ Run Full Governance `normal-001` gần nhất tới năm 151 có 43 người s�
 
 ## 9. Các vấn đề / giới hạn cần nhớ
 
-1. **Đây là MVP có Web UI v2, không phải game hoàn chỉnh.** Nó đã có tuyến tiên duyên first-playable nhưng chưa có combat tu sĩ hay thế giới/faction tu hành đầy đủ.
+1. **Đây là MVP có Web UI v2 và playable estate slice, không phải game hoàn chỉnh.** Nó đã có tuyến tiên duyên first-playable và route `/play` để điều khiển avatar trong sân gia tộc, nhưng chưa có asset pipeline, hội thoại, combat tu sĩ hay thế giới/faction tu hành đầy đủ.
 2. **World map hiện là lớp discovery/encounter tự động.** Đã có faction, location và relation nhưng chưa có event choice, di chuyển, chiến tranh lãnh thổ hoặc thị trường động giữa các thế lực.
 3. **Hôn nhân/sinh con vẫn là prototype logic.** Đã có thai kỳ chín tháng nhưng chưa có song thai, sảy thai, quyết định khó sinh hoặc chống mọi trường hợp quan hệ phức tạp; phối ngẫu vẫn được đưa ngay vào player family.
 4. **Tên có thể trùng.** Name pool ngắn, nên chronicle có thể có nhiều nhân vật cùng tên.

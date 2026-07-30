@@ -15,6 +15,7 @@ const ChronicleScreen = lazy(() => import("./screens/Chronicle.js"));
 const AnalyticsScreen = lazy(() => import("./screens/Analytics.js"));
 const WorldMapScreen = lazy(() => import("./screens/WorldMap.js"));
 const PersonalLifeScreen = lazy(() => import("./screens/PersonalLife.js"));
+const PlayableEstateScreen = lazy(() => import("./screens/PlayableEstate.js"));
 const SettingsScreen = lazy(() => import("./screens/Settings.js"));
 const LegacyScreen = lazy(() => import("./screens/Legacy.js"));
 
@@ -46,6 +47,7 @@ function AppRoutes() {
             <Route path="/chronicle/analytics" element={<AnalyticsScreen />} />
             <Route path="/world/map" element={<WorldMapScreen />} />
             <Route path="/life" element={<PersonalLifeScreen />} />
+            <Route path="/play" element={<PlayableEstateScreen />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>

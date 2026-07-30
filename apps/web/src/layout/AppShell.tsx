@@ -1,7 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   BarChart3, BookOpenText, Building2, ChevronLeft, ChevronRight, CircleDollarSign, Clock3,
-  Dna, Ellipsis, Footprints, Home, Landmark, MapPinned, Menu, Mountain, Settings, Shield, Sparkles, Trees, Users, X,
+  Dna, Ellipsis, Footprints, Gamepad2, Home, Landmark, MapPinned, Menu, Mountain, Settings, Shield, Sparkles, Trees, Users, X,
 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -13,6 +13,7 @@ import { useLocale } from "../i18n.js";
 
 const navigation = [
   { labelKey: "nav.overview", to: "/overview", icon: Home, groupKey: "nav.group.overview" },
+  { labelKey: "nav.play", to: "/play", icon: Gamepad2, groupKey: "nav.group.overview" },
   { labelKey: "nav.members", to: "/clan/members", icon: Users, groupKey: "nav.group.clan" },
   { labelKey: "nav.genealogy", to: "/clan/genealogy", icon: Dna, groupKey: "nav.group.clan" },
   { labelKey: "nav.economy", to: "/management/economy", icon: CircleDollarSign, groupKey: "nav.group.management" },
@@ -51,7 +52,7 @@ function SideNavigation() {
 
 function MobileNavigation() {
   const { t } = useLocale();
-  const main = navigation.filter(item => ["/overview", "/clan/members", "/paths/immortal", "/chronicle/timeline"].includes(item.to));
+  const main = navigation.filter(item => ["/overview", "/play", "/clan/members", "/paths/immortal"].includes(item.to));
   return <nav className="mobile-nav" aria-label={t("app.mobileNavigation")}>
     {main.map(({ labelKey, to, icon: Icon }) => <NavLink to={to} key={to} className={({ isActive }) => isActive ? "active" : ""}><Icon /><span>{t(labelKey)}</span></NavLink>)}
     <DropdownMenu.Root>
@@ -89,18 +90,19 @@ export function AppShell() {
   const [summaryOpen, setSummaryOpen] = useState(true);
   const navigate = useNavigate();
   const location = useLocation();
+  const immersivePlay = location.pathname === "/play";
   if (!state && status === "booting") return <div className="boot"><span className="brand__mark"><Trees /></span><h1>{t("app.bootTitle")}</h1><p>{t("app.bootDescription")}</p></div>;
   if (!state) return <div className="fatal"><h1>{t("app.openFailed")}</h1><ErrorBanner errors={errors} onClose={clearErrors} title={t("ui.errorTitle")} closeLabel={t("ui.closeError")} /><Button onClick={() => window.location.reload()}>{t("app.tryAgain")}</Button></div>;
-  return <div className="app-shell">
-    <SideNavigation />
-    <main>
-      <TopStatus />
-      {autosaveStatus === "error" && <div className="save-warning" role="alert">{t("app.autosaveFailed")}</div>}
+  return <div className={`app-shell ${immersivePlay ? "app-shell--immersive-play" : ""}`}>
+    {!immersivePlay && <SideNavigation />}
+    <main className={immersivePlay ? "app-shell__main app-shell__main--immersive" : "app-shell__main"}>
+      {!immersivePlay && <TopStatus />}
+      {autosaveStatus === "error" && !immersivePlay && <div className="save-warning" role="alert">{t("app.autosaveFailed")}</div>}
       <ErrorBanner errors={errors} onClose={clearErrors} title={t("ui.errorTitle")} closeLabel={t("ui.closeError")} />
-      <div className="page"><Outlet /></div>
+      <div className={`page ${immersivePlay ? "page--immersive" : ""}`}><Outlet /></div>
     </main>
-    <MobileNavigation />
-    {lastAdvance && state.perspective.mode === "family" && summaryOpen && <aside className="result-toast" aria-live="polite">
+    {!immersivePlay && <MobileNavigation />}
+    {!immersivePlay && lastAdvance && state.perspective.mode === "family" && summaryOpen && <aside className="result-toast" aria-live="polite">
       <button aria-label={t("app.closeSummary")} onClick={() => setSummaryOpen(false)}><X /></button>
       <strong>{lastAdvance.cancelled ? t("app.simulationStopped") : t("app.advancedMonths", { months: lastAdvance.months })}</strong>
       <span>{t("app.advanceSummary", { population: `${lastAdvance.population >= 0 ? "+" : ""}${lastAdvance.population}`, treasury: `${lastAdvance.treasury >= 0 ? "+" : ""}${format(lastAdvance.treasury)}`, foodMonths: `${lastAdvance.foodMonths >= 0 ? "+" : ""}${format(lastAdvance.foodMonths)}` })}</span>

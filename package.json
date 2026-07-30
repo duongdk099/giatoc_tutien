@@ -42,6 +42,7 @@
     "@tanstack/react-virtual": "^3.13.12",
     "d3-hierarchy": "^3.1.2",
     "lucide-react": "^0.468.0",
+    "phaser": "^4.2.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.7.1",
